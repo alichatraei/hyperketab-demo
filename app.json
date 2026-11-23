@@ -1,25 +1,43 @@
 {
   "expo": {
-    "name": "hyperketab-app",
-    "slug": "hyperketab-app",
+    "name": "هایپر کتاب",
+    "slug": "hyperketab",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.hyperketab.app"
     },
     "android": {
+      "package": "com.hyperketab.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/icon.png"
+      }
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "lang": "fa",
+      "themeColor": "#C02E2C",
+      "name": "هایپر کتاب",
+      "shortName": "هایپر کتاب"
+    },
+    "scheme": "hyperketab",
+    "plugins": [
+      [
+        "react-native-capture-protection",
+        {
+          "captureType": "base"
+        }
+      ],
+      "expo-font",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "supportsRTL": true
     }
   }
 }

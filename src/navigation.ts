@@ -1,0 +1,49 @@
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NavigatorScreenParams } from '@react-navigation/native';
+
+export type Tabs = {
+  Home: undefined;
+  Categories: { cat?: string; fmt?: 'ebook' | 'audio' | 'print'; discount?: boolean; sort?: string } | undefined;
+  Library: undefined;
+  Cart: undefined;
+  Profile: undefined;
+};
+
+export type RootStack = {
+  Tabs: NavigatorScreenParams<Tabs> | undefined;
+  Book: { id: string };
+  Reader: { id: string };
+  Player: { id: string };
+  Search: { q?: string; scope?: 'library' } | undefined;
+  Login: { next?: keyof RootStack } | undefined;
+  Otp: { phone: string; next?: keyof RootStack };
+  Register: undefined;
+  Forgot: undefined;
+  Checkout: undefined;
+  Gateway: { kind: 'order' | 'wallet'; amount: number; orderId?: string; payload?: any };
+  PayResult: { ok: boolean; kind: 'order' | 'wallet'; orderId?: string; amount: number; ref?: string };
+  Orders: undefined;
+  OrderDetail: { id: string };
+  Offline: undefined;
+  Devices: undefined;
+  Install: undefined;
+  Notifications: undefined;
+  Favorites: undefined;
+  Addresses: { pick?: boolean } | undefined;
+  AddressForm: { id?: string } | undefined;
+  Coupons: undefined;
+  Wallet: undefined;
+  Invite: undefined;
+  Support: undefined;
+  Settings: undefined;
+  EditProfile: undefined;
+};
+
+export type ScreenProps<K extends keyof RootStack> = NativeStackScreenProps<RootStack, K>;
+
+declare global {
+  namespace ReactNavigation {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    interface RootParamList extends RootStack {}
+  }
+}
