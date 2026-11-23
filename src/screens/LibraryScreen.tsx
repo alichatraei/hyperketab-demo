@@ -6,6 +6,7 @@ import { colors, fa, isDark } from '../theme';
 import { byId } from '../data/books';
 import { Button, Cover, Empty, Icon, IconButton, Progress, s, Segmented, Sheet, T } from '../components/ui';
 import { lastOpened, LibItem, useStore } from '../state/store';
+import { Appear, PressScale } from '../components/motion';
 
 const TABS = ['همه', 'الکترونیک', 'صوتی', 'تمام‌شده'];
 const SORT = [
@@ -90,11 +91,11 @@ export default function LibraryScreen() {
             </View>
             {items.length ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10 }}>
-                {items.map((it) => {
+                {items.map((it, idx) => {
                   const b = byId(it.bookId), audio = it.format === 'audio';
                   const offline = downloads.some((d) => d.bookId === it.bookId && d.format === it.format);
                   return (
-                    <Pressable key={it.bookId + it.format} accessibilityRole="link" accessibilityLabel={`${b.title} · ${audio ? 'صوتی' : 'الکترونیک'}`} onPress={() => open(it)} style={{ width: '33.33%', padding: 6, gap: 6 }}>
+                    <Appear key={it.bookId + it.format} delay={idx * 40} style={{ width: '33.33%' }}><PressScale scaleTo={0.95} accessibilityRole="link" accessibilityLabel={`${b.title} · ${audio ? 'صوتی' : 'الکترونیک'}`} onPress={() => open(it)} style={{ padding: 6, gap: 6 }}>
                       <View>
                         <Cover book={b} width="100%" />
                         <View style={{ position: 'absolute', top: 6, left: 6, height: 22, minWidth: 22, paddingHorizontal: 5, borderRadius: 6, backgroundColor: 'rgba(28,25,23,0.78)', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 3 }}>
@@ -108,7 +109,7 @@ export default function LibraryScreen() {
                         <Progress value={it.progress} height={4} color={it.progress >= 100 ? colors.ok : colors.red} track={colors.border} />
                         <T w="bold" size={10.5} color={colors.text2}>{it.progress === 0 ? 'تازه' : it.progress >= 100 ? 'تمام' : fa(it.progress) + '٪'}</T>
                       </View>
-                    </Pressable>
+                    </PressScale></Appear>
                   );
                 })}
               </View>

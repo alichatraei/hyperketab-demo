@@ -8,6 +8,8 @@ import { SvgXml } from 'react-native-svg';
 import { colors, family, fa, PHYS_LEFT, PHYS_RIGHT, price, radius, Weight } from '../theme';
 import { Book, COVER, FORMAT_LABEL, FormatKey, lowestPrice } from '../data/books';
 import { CAT_ICONS, ICONS } from './iconData';
+import { ACCENTS, HK_ICONS } from './hkIcons';
+import { Appear, PressScale, useBump } from './motion';
 import { CoverArt } from './BookCover';
 
 /* ---------- text ---------- */
@@ -17,13 +19,20 @@ export function T({ w = 'regular', size = 14, color, style, ...rest }: TProps) {
 }
 
 /* ---------- icons ---------- */
-export function Icon({ name, size = 22, color, stroke = 1.8 }: { name: string; size?: number; color?: string; stroke?: number }) {
-  const ic = ICONS[name];
+const ALL_ICONS = { ...ICONS, ...HK_ICONS };
+/**
+ * `duo` adds the brand accent (see hkIcons.ts) under the strokes; `accent` overrides its colour.
+ * Use duo for navigation, headers, list rows and empty states — not on coloured buttons.
+ */
+export function Icon({ name, size = 22, color, stroke = 1.8, duo, accent }: { name: string; size?: number; color?: string; stroke?: number; duo?: boolean; accent?: string }) {
+  const ic = ALL_ICONS[name];
   if (!ic) return null;
   const c = color ?? colors.ink;
+  const ac = duo ? ACCENTS[name] : undefined;
+  const under = ac && ac.d ? `<g fill="${accent ?? colors.red}" fill-opacity="${ac.o ?? 1}" stroke="none">${ac.d}</g>` : '';
   const xml = ic.f
     ? `<svg viewBox="0 0 24 24" fill="${c}">${ic.d}</svg>`
-    : `<svg viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${ic.d}</svg>`;
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${under}${ic.d}</svg>`;
   return <SvgXml xml={xml} width={size} height={size} />;
 }
 
@@ -36,13 +45,14 @@ export function CatIcon({ k, tile = 66, size = 42 }: { k: string; tile?: number;
   );
 }
 
-export function IconButton({ name, onPress, label, badge, color, bg = 'transparent', size = 44, disabled, iconSize = 22 }: { name: string; onPress?: () => void; label: string; badge?: string; color?: string; bg?: string; size?: number; disabled?: boolean; iconSize?: number }) {
+export function IconButton({ name, onPress, label, badge, color, bg = 'transparent', size = 44, disabled, iconSize = 22, duo = true }: { name: string; onPress?: () => void; label: string; badge?: string; color?: string; bg?: string; size?: number; disabled?: boolean; iconSize?: number; duo?: boolean }) {
+  const pop = useBump(badge);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} hitSlop={6}
       style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed && bg === 'transparent' ? colors.soft : bg, opacity: disabled ? 0.35 : pressed ? 0.75 : 1 }]}>
-      <Icon name={name} size={iconSize} color={color ?? colors.ink} />
+      <Icon name={name} size={iconSize} color={color ?? colors.ink} duo={duo && !color} />
       {badge ? (
-        <View style={s.badge}><T w="bold" size={10} color="#fff" style={{ lineHeight: 14 }}>{badge}</T></View>
+        <Animated.View style={[s.badge, { transform: [{ scale: pop }] }]}><T w="bold" size={10} color="#fff" style={{ lineHeight: 14 }}>{badge}</T></Animated.View>
       ) : null}
     </Pressable>
   );
@@ -61,7 +71,7 @@ export function Button({ title, onPress, variant = 'primary', icon, style, pill,
   }[variant];
   const off = disabled || loading;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!loading }} onPress={onPress} disabled={off}
+    <PressScale scaleTo={0.97} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!loading }} onPress={onPress} disabled={off}
       style={({ pressed }) => [{ height: small ? 40 : 50, borderRadius: pill ? radius.pill : small ? 10 : 14, backgroundColor: pressed ? v.pressed : v.bg, borderWidth: 1, borderColor: v.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: small ? 14 : 20, opacity: disabled ? 0.4 : 1 }, style]}>
       {loading ? <ActivityIndicator color={v.fg} /> : (
         <>
@@ -69,18 +79,18 @@ export function Button({ title, onPress, variant = 'primary', icon, style, pill,
           <T w="bold" size={small ? 13.5 : 15} color={v.fg}>{title}</T>
         </>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
 export function Chip({ label, active, onPress, dot, icon }: { label: string; active?: boolean; onPress?: () => void; dot?: string; icon?: string }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress}
+    <PressScale scaleTo={0.94} accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress}
       style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: active ? colors.ink : pressed ? colors.soft2 : colors.soft })}>
       {dot ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: active ? colors.bg : dot }} /> : null}
-      {icon ? <Icon name={icon} size={15} color={active ? colors.bg : colors.text2} /> : null}
+      {icon ? <Icon name={icon} size={15} color={active ? colors.bg : colors.text2} duo={!active} /> : null}
       <T w={active ? 'bold' : 'medium'} size={13.5} color={active ? colors.bg : colors.ink}>{label}</T>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -101,10 +111,16 @@ export function Segmented({ items, value, onChange }: { items: string[]; value: 
 }
 
 export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+  const [v] = useState(() => new Animated.Value(value ? 1 : 0));
+  useEffect(() => {
+    Animated.spring(v, { toValue: value ? 1 : 0, useNativeDriver: false, speed: 22, bounciness: 6 }).start();
+  }, [value, v]);
   return (
-    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} onPress={() => onChange(!value)} hitSlop={8}
-      style={{ width: 50, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? colors.red : colors.borderStrong, alignItems: value ? 'flex-end' : 'flex-start' }}>
-      <View style={[{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff' }, s.shadowSm]} />
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} onPress={() => onChange(!value)} hitSlop={8}>
+      <Animated.View style={{ width: 50, height: 30, borderRadius: 15, backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [colors.borderStrong, colors.red] }) }}>
+        {/* RTL switch: "on" moves the knob to the left */}
+        <Animated.View style={[{ position: 'absolute', top: 3, [PHYS_RIGHT]: 3, width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff', transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, -20] }) }] }, s.shadowSm]} />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -211,14 +227,14 @@ export function PriceTag({ value, old, big }: { value: number; old?: number; big
 export function BookCard({ book, width, onPress }: { book: Book; width?: number; onPress?: () => void }) {
   const lp = lowestPrice(book);
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${book.title}، ${book.author}`} onPress={onPress} style={({ pressed }) => ({ width: width ?? '100%', gap: 10, opacity: pressed ? 0.8 : 1 })}>
+    <PressScale scaleTo={0.955} accessibilityRole="link" accessibilityLabel={`${book.title}، ${book.author}`} onPress={onPress} style={{ width: width ?? '100%', gap: 10 }}>
       <Cover book={book} width="100%" />
       <View style={{ gap: 1 }}>
         <T w="bold" size={14} numberOfLines={1}>{book.title}</T>
         <T size={12.5} color={colors.text2} numberOfLines={1}>{book.author}</T>
       </View>
       <PriceTag value={lp.price} old={lp.oldPrice} />
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -294,7 +310,7 @@ export function ListRow({ icon, label, sub, onPress, right, badge, danger, first
   return (
     <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={sub ? `${label}، ${sub}` : label} onPress={onPress} disabled={!onPress}
       style={({ pressed }) => [s.row, { gap: 14, minHeight: 54, paddingVertical: 8, marginHorizontal: -16, paddingHorizontal: 16, backgroundColor: pressed ? colors.soft2 : 'transparent' }]}>
-      {icon ? <View accessibilityElementsHidden importantForAccessibility="no"><Icon name={icon} size={21} color={danger ? colors.red : colors.text2} /></View> : null}
+      {icon ? <View accessibilityElementsHidden importantForAccessibility="no"><Icon name={icon} size={22} color={danger ? colors.red : colors.ink} duo={!danger} /></View> : null}
       <View style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', borderTopWidth: first ? 0 : 0, minHeight: 38 }}>
         <T w="medium" size={15} color={danger ? colors.red : colors.ink}>{label}</T>
         {sub ? <T size={12.5} color={colors.text2}>{sub}</T> : null}
@@ -327,12 +343,12 @@ export function Pill({ label, tone = 'muted' }: { label: string; tone?: 'ok' | '
 
 export function Empty({ icon, title, sub, action, onAction }: { icon: string; title: string; sub?: string; action?: string; onAction?: () => void }) {
   return (
-    <View style={{ alignItems: 'center', justifyContent: 'center', gap: 8, padding: 32, flexGrow: 1 }}>
-      <Icon name={icon} size={44} color={colors.muted} stroke={1.4} />
+    <Appear style={{ alignItems: 'center', justifyContent: 'center', gap: 8, padding: 32, flexGrow: 1 }}>
+      <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={46} color={colors.ink} stroke={1.5} duo /></View>
       <T w="bold" size={17} style={{ textAlign: 'center', marginTop: 8 }}>{title}</T>
       {sub ? <T size={14} color={colors.text2} style={{ textAlign: 'center', lineHeight: 25, maxWidth: 320 }}>{sub}</T> : null}
       {action ? <Button title={action} onPress={onAction} style={{ marginTop: 14, minWidth: 200 }} /> : null}
-    </View>
+    </Appear>
   );
 }
 

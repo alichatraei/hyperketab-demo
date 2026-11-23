@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Appear, PressScale, useBump } from '../components/motion';
 import * as Clipboard from 'expo-clipboard';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +34,8 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
   const fav = isFav(book.id);
   const mine = myReviews.find((r) => r.bookId === book.id);
   const reviews = reviewsFor(book.id);
+  const heartPop = useBump(fav);
+  const cartPop = useBump(added);
 
   const share = async () => {
     const url = `https://hyperketab.com/book/${book.id}`;
@@ -84,21 +87,21 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
             <IconButton name="cr" label="بازگشت" iconSize={24} onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Tabs'))} />
             <View style={s.row}>
               <IconButton name="share" label="اشتراک‌گذاری" onPress={share} />
-              <IconButton name={fav ? 'heartf' : 'heart'} label={fav ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} color={fav ? colors.red : colors.ink}
-                onPress={() => { toggleFav(book.id); toast(fav ? 'از علاقه‌مندی‌ها حذف شد' : 'به علاقه‌مندی‌ها اضافه شد', 'heart'); }} />
+              <Animated.View style={{ transform: [{ scale: heartPop }] }}><IconButton name={fav ? 'heartf' : 'heart'} label={fav ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'} color={fav ? colors.red : colors.ink}
+                onPress={() => { toggleFav(book.id); toast(fav ? 'از علاقه‌مندی‌ها حذف شد' : 'به علاقه‌مندی‌ها اضافه شد', 'heart'); }} /></Animated.View>
             </View>
           </View>
-          <View style={{ alignItems: 'center', marginTop: 8 }}><Cover book={book} width={164} radiusPx={6} /></View>
-          <View style={{ alignItems: 'center', gap: 4, paddingTop: 20, paddingHorizontal: 24 }}>
+          <Appear from={28} style={{ alignItems: 'center', marginTop: 8 }}><Cover book={book} width={164} radiusPx={6} /></Appear>
+          <Appear delay={90} style={{ alignItems: 'center', gap: 4, paddingTop: 20, paddingHorizontal: 24 }}>
             <T w="extrabold" size={24} style={{ textAlign: 'center', lineHeight: 36 }} accessibilityRole="header">{book.title}</T>
             <Pressable accessibilityRole="link" accessibilityLabel={`کتاب‌های ${book.author}`} onPress={() => navigation.navigate('Search', { q: book.author })} hitSlop={6}>
               <T w="medium" size={15} color={colors.ink} style={{ textDecorationLine: 'underline', textDecorationColor: colors.borderStrong }}>{book.author}</T>
             </Pressable>
             <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>{[book.translator ? `ترجمه ${book.translator}` : '', book.publisher].filter(Boolean).join(' · ')}</T>
-          </View>
+          </Appear>
         </SafeAreaView>
 
-        <View style={[s.row, { marginHorizontal: 16, paddingVertical: 12 }]}>
+        <Appear delay={160} style={[s.row, { marginHorizontal: 16, paddingVertical: 12 }]}>
           {stats.map(([v, l], i) => (
             <View key={l} style={{ flex: 1, alignItems: 'center', gap: 2, [PHYS_RIGHT === 'right' ? 'borderRightWidth' : 'borderLeftWidth']: i ? 1 : 0, [PHYS_RIGHT === 'right' ? 'borderRightColor' : 'borderLeftColor']: colors.border }}>
               <View style={[s.row, { gap: 3 }]}>
@@ -108,7 +111,7 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
               <T size={11.5} color={colors.muted}>{l}</T>
             </View>
           ))}
-        </View>
+        </Appear>
 
         <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 10 }}>
           <T w="extrabold" size={17} accessibilityRole="header">نسخه‌ها</T>
@@ -116,9 +119,9 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
             {book.formats.map((f) => {
               const on = f.key === fmt, c = fmtColor(f.key), have = owns(book.id, f.key);
               return (
-                <Pressable key={f.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`نسخه ${FORMAT_LABEL[f.key]}، ${f.meta}، ${have ? 'خریده‌اید' : `${price(f.price)} تومان`}`} onPress={() => setFmt(f.key)}
+                <PressScale scaleTo={0.98} key={f.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`نسخه ${FORMAT_LABEL[f.key]}، ${f.meta}، ${have ? 'خریده‌اید' : `${price(f.price)} تومان`}`} onPress={() => setFmt(f.key)}
                   style={({ pressed }) => [s.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: on ? 1.5 : 1, borderColor: on ? colors.ink : colors.border, backgroundColor: pressed ? colors.soft : colors.card }]}>
-                  <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.t }}><Icon name={fmtIcon(f.key)} size={21} color={c.c} /></View>
+                  <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.t : colors.soft }}><Icon name={fmtIcon(f.key)} size={22} color={c.c} duo accent={c.c} /></View>
                   <View style={{ flex: 1 }}>
                     <T w="bold" size={15}>{FORMAT_LABEL[f.key]}</T>
                     <T size={12.5} color={colors.text2} numberOfLines={1}>{f.meta}</T>
@@ -130,7 +133,7 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
                     </View>
                   )}
                   <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: on ? 6 : 1.5, borderColor: on ? colors.ink : colors.borderStrong }} />
-                </Pressable>
+                </PressScale>
               );
             })}
           </View>
@@ -201,9 +204,12 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
       </ScrollView>
 
       <View style={[s.row, { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 16, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {owned ? <View><T size={12} color={colors.text2}>نسخه {FORMAT_LABEL[fmt]}</T><T w="bold" size={16} color={colors.ok}>در کتابخانه شما</T></View> : <PriceTag value={cur.price} old={cur.oldPrice} big />}
-        <Button title={owned ? (fmt === 'audio' ? 'شنیدن' : 'خواندن') : added ? 'مشاهده سبد خرید' : 'افزودن به سبد'} icon={owned ? (fmt === 'audio' ? 'play' : 'ebook') : added ? 'check' : 'bag'} style={{ flex: 1 }}
-          variant={added && !owned ? 'secondary' : 'primary'} onPress={primary} />
+        <Animated.View style={{ flex: 1, transform: [{ scale: cartPop }] }}>
+          <Button title={owned ? (fmt === 'audio' ? 'شنیدن' : 'خواندن') : added ? 'مشاهده سبد خرید' : 'افزودن به سبد'} icon={owned ? (fmt === 'audio' ? 'play' : 'ebook') : added ? 'check' : 'bag'}
+            variant={added && !owned ? 'secondary' : 'primary'} onPress={primary} />
+        </Animated.View>
+        {owned ? <View style={{ alignItems: 'flex-end' }}><T size={12} color={colors.text2}>نسخه {FORMAT_LABEL[fmt]}</T><T w="bold" size={16} color={colors.ok}>در کتابخانه شما</T></View>
+          : <View style={{ alignItems: 'flex-end' }}><PriceTag value={cur.price} old={cur.oldPrice} big /></View>}
       </View>
 
       <Sheet visible={reviewOpen} onClose={() => setReviewOpen(false)} title="نظر شما درباره این کتاب"

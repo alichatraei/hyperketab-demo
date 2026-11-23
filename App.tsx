@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, I18nManager, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DefaultTheme, DarkTheme, InitialState, LinkingOptions } from '@react-navigation/native';
@@ -7,8 +7,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { applyScheme, colors, fa, FONT_FILES, isDark } from './src/theme';
+import { applyScheme, colors, fa, FONT_FILES, isDark, PHYS_LEFT } from './src/theme';
 import { Icon, T, ToastProvider } from './src/components/ui';
+import { RouteProgressProvider, ScreenEnter, useBump, useRouteProgress } from './src/components/motion';
 import { StoreProvider, useStore } from './src/state/store';
 import type { RootStack, Tabs } from './src/navigation';
 import HomeScreen from './src/screens/HomeScreen';
@@ -55,40 +56,45 @@ const TABS: { name: keyof Tabs; label: string; icon: string }[] = [
   { name: 'Profile', label: 'پروفایل', icon: 'user' },
 ];
 
+function TabItem({ t, on, onPress, badge }: { t: (typeof TABS)[number]; on: boolean; onPress: () => void; badge?: number }) {
+  const pop = useBump(on);
+  const badgePop = useBump(badge);
+  const col = on ? colors.ink : colors.muted;
+  return (
+    <Pressable accessibilityRole="tab" accessibilityLabel={badge ? `${t.label}، ${fa(badge)} مورد` : t.label} accessibilityState={{ selected: on }} onPress={onPress}
+      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, gap: 3 }}>
+      <Animated.View style={{ transform: [{ scale: on ? pop : 1 }] }}>
+        <Icon name={t.icon} size={25} color={col} stroke={on ? 2 : 1.7} duo={on} />
+        {badge ? (
+          <Animated.View style={{ position: 'absolute', top: -5, [PHYS_LEFT]: -9, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 2, borderColor: colors.bg, transform: [{ scale: badgePop }] }}>
+            <T w="bold" size={10} color="#fff" style={{ lineHeight: 13 }}>{fa(badge)}</T>
+          </Animated.View>
+        ) : null}
+      </Animated.View>
+      <T w={on ? 'bold' : 'medium'} size={11} color={col}>{t.label}</T>
+    </Pressable>
+  );
+}
+
 function TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { totals } = useStore();
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: colors.tabBar, borderTopWidth: 1, borderTopColor: colors.tabBorder, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 10) }}>
-      {TABS.map((t, i) => {
-        const on = state.index === i;
-        const col = on ? colors.red : colors.muted;
-        return (
-          <Pressable key={t.name} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
-            onPress={() => {
-              const ev = navigation.emit({ type: 'tabPress', target: state.routes[i].key, canPreventDefault: true });
-              if (!on && !ev.defaultPrevented) navigation.navigate(t.name);
-            }}
-            style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 50, gap: 2 }}>
-            <View>
-              <Icon name={t.icon} size={24} color={col} stroke={on ? 2.1 : 1.7} />
-              {t.name === 'Cart' && totals.items > 0 ? (
-                <View style={{ position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                  <T w="bold" size={10} color="#fff" style={{ lineHeight: 14 }}>{fa(totals.items)}</T>
-                </View>
-              ) : null}
-            </View>
-            <T w={on ? 'bold' : 'medium'} size={11} color={col}>{t.label}</T>
-          </Pressable>
-        );
-      })}
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: colors.tabBar, borderTopWidth: 1, borderTopColor: colors.tabBorder, paddingTop: 4, paddingBottom: Math.max(insets.bottom, 8) }}>
+      {TABS.map((t, i) => (
+        <TabItem key={t.name} t={t} on={state.index === i} badge={t.name === 'Cart' && totals.items > 0 ? totals.items : undefined}
+          onPress={() => {
+            const ev = navigation.emit({ type: 'tabPress', target: state.routes[i].key, canPreventDefault: true });
+            if (state.index !== i && !ev.defaultPrevented) navigation.navigate(t.name);
+          }} />
+      ))}
     </View>
   );
 }
 
 function TabsNav() {
   return (
-    <Tab.Navigator tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false }}>
+    <Tab.Navigator tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, animation: 'shift' }}>
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Categories" component={CategoriesScreen} />
       <Tab.Screen name="Library" component={LibraryScreen} />
@@ -96,6 +102,13 @@ function TabsNav() {
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
+}
+
+/** Key of the deepest focused route — changes only on real navigation, not on setParams. */
+function focusedKey(state: { index?: number; routes: { key: string; state?: unknown }[] } | undefined): string | undefined {
+  if (!state) return undefined;
+  const r = state.routes[state.index ?? 0];
+  return r?.state ? focusedKey(r.state as typeof state) ?? r.key : r?.key;
 }
 
 // Deep links: hyperketab://book/5, hyperketab://pay/result?…, and readable URLs on the PWA.
@@ -121,6 +134,7 @@ let lastNavState: InitialState | undefined;
 
 function Root() {
   const { hydrated, settings } = useStore();
+  const progress = useRouteProgress();
   // Swap the palette synchronously before this render; the key below remounts the tree so every
   // screen re-reads `colors`, while initialState keeps the user exactly where they were.
   if (isDark !== settings.dark) applyScheme(settings.dark);
@@ -130,9 +144,19 @@ function Root() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <NavigationContainer key={settings.dark ? 'dark' : 'light'} theme={theme} direction="rtl" linking={Platform.OS === 'web' ? undefined : linking}
-        initialState={lastNavState} onStateChange={(s) => { lastNavState = s as InitialState; }}>
+        initialState={lastNavState}
+        onStateChange={(s) => {
+          const k = focusedKey(s as never);
+          if (k && k !== focusedKey(lastNavState as never)) progress.start();
+          lastNavState = s as InitialState;
+        }}>
         <StatusBar style={settings.dark ? 'light' : 'dark'} />
-        <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_left', contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack.Navigator
+          screenOptions={{ headerShown: false, animation: 'slide_from_left', animationDuration: 280, contentStyle: { backgroundColor: colors.bg } }}
+          screenLayout={({ children, options, route }) => (
+            route.name === 'Tabs' ? children
+              : <ScreenEnter kind={options.presentation === 'modal' ? 'modal' : options.animation === 'fade' ? 'fade' : 'push'}>{children}</ScreenEnter>
+          )}>
           <Stack.Screen name="Tabs" component={TabsNav} />
           <Stack.Screen name="Book" component={BookScreen} />
           <Stack.Screen name="Reader" component={ReaderScreen} options={{ animation: 'fade' }} />
@@ -177,7 +201,9 @@ export default function App() {
     <SafeAreaProvider>
       <StoreProvider>
         <ToastProvider>
-          <Root />
+          <RouteProgressProvider>
+            <Root />
+          </RouteProgressProvider>
         </ToastProvider>
       </StoreProvider>
     </SafeAreaProvider>

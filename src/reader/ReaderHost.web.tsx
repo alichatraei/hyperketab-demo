@@ -5,11 +5,11 @@ import { handleReaderMessage, readerQuery, type ReaderHostProps } from './shared
 
 export type { ReaderHostProps } from './shared';
 
-export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onBuy }: ReaderHostProps) {
+export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onBuy, onReady }: ReaderHostProps) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   // latest callbacks without re-subscribing
-  const cb = useRef({ onClose, onProgress, onBuy });
-  useEffect(() => { cb.current = { onClose, onProgress, onBuy }; });
+  const cb = useRef({ onClose, onProgress, onBuy, onReady });
+  useEffect(() => { cb.current = { onClose, onProgress, onBuy, onReady }; });
 
   // startPage is only the initial position: progress updates must not change src (that would reload the book)
   const [firstPage] = useState(startPage);

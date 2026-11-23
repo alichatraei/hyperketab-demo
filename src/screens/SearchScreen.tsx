@@ -6,6 +6,7 @@ import { bestsellers, byId, CATEGORIES, lowestPrice, searchBooks } from '../data
 import { BookRow, Chip, Empty, Icon, IconButton, Input, s, T } from '../components/ui';
 import { useStore } from '../state/store';
 import type { ScreenProps } from '../navigation';
+import { Appear } from '../components/motion';
 
 export default function SearchScreen({ navigation, route }: ScreenProps<'Search'>) {
   const scope = route.params?.scope;
@@ -49,9 +50,9 @@ export default function SearchScreen({ navigation, route }: ScreenProps<'Search'
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, flexGrow: 1 }}
           ListHeaderComponent={<T size={12.5} color={colors.text2} style={{ paddingVertical: 6 }}>{fa(results.length)} نتیجه برای «{q.trim()}»</T>}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.border }} />}
-          renderItem={({ item }) => (
-            <BookRow book={item} onPress={() => openBook(item.id)} sub={`${item.author} · ${item.category}`}
-              right={scope === 'library' ? <Icon name="cl" size={18} color={colors.text2} /> : <T w="bold" size={13}>{price(lowestPrice(item).price)}</T>} />
+          renderItem={({ item, index }) => (
+            <Appear delay={Math.min(index, 8) * 35} from={8}><BookRow book={item} onPress={() => openBook(item.id)} sub={`${item.author} · ${item.category}`}
+              right={scope === 'library' ? <Icon name="cl" size={18} color={colors.text2} /> : <T w="bold" size={13}>{price(lowestPrice(item).price)}</T>} /></Appear>
           )}
           ListEmptyComponent={<Empty icon="search" title="نتیجه‌ای پیدا نشد" sub="املای عبارت را بررسی کنید یا نام نویسنده، مترجم یا ناشر را امتحان کنید." />}
         />

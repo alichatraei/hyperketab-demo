@@ -6,6 +6,7 @@ import { colors, fa } from '../theme';
 import { BOOKS, CATEGORIES, FormatKey, lowestPrice, SORTS, SortKey, sortBooks } from '../data/books';
 import { BookCard, Button, CatIcon, Chip, Empty, Icon, IconButton, s, Segmented, Sheet, T } from '../components/ui';
 import type { Tabs } from '../navigation';
+import { Appear } from '../components/motion';
 
 const FMTS = ['همه', 'الکترونیک', 'صوتی', 'چاپی'];
 const FMT_KEY: Record<string, FormatKey | undefined> = { الکترونیک: 'ebook', صوتی: 'audio', چاپی: 'print' };
@@ -100,10 +101,10 @@ export default function CategoriesScreen() {
             <T size={12.5} color={colors.text2} style={{ paddingHorizontal: 16 }}>{fa(data.length)} عنوان</T>
           </View>
         }
-        renderItem={({ item }) => (
-          <View style={{ flex: 1, maxWidth: colW }}>
+        renderItem={({ item, index }) => (
+          <Appear delay={(index % 8) * 45} style={{ flex: 1, maxWidth: colW }}>
             <BookCard book={item} onPress={() => nav.navigate('Book', { id: item.id })} />
-          </View>
+          </Appear>
         )}
         ListEmptyComponent={<Empty icon="filter" title="کتابی با این فیلترها پیدا نشد" sub="فیلترها را کمتر کنید یا دسته دیگری را ببینید." action="حذف همه فیلترها" onAction={reset} />}
       />

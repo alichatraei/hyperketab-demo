@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Appear, PressScale } from '../components/motion';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa, isDark, price } from '../theme';
@@ -16,6 +17,11 @@ const FILTERS: { k: 'all' | FormatKey; label: string }[] = [
 
 const isIosBrowser = () =>
   Platform.OS === 'web' && typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent) && !(window.navigator as any).standalone;
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 5 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 16 ? 'ظهر بخیر' : h < 20 ? 'عصر بخیر' : 'شب بخیر';
+};
 
 type Slide = { key: string; bg: string; kicker: string; title: string; cta: string; books: Book[]; square?: boolean; onPress: () => void };
 
@@ -43,7 +49,7 @@ function Promo({ slides }: { slides: Slide[] }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={W + 12} decelerationRate="fast" disableIntervalMomentum
         onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
         {slides.map((sl) => (
-          <Pressable key={sl.key} accessibilityRole="link" accessibilityLabel={`${sl.kicker}: ${sl.title}`} onPress={sl.onPress}
+          <PressScale key={sl.key} accessibilityRole="link" accessibilityLabel={`${sl.kicker}: ${sl.title}`} onPress={sl.onPress}
             style={({ pressed }) => ({ width: W, height: 184, borderRadius: 20, backgroundColor: sl.bg, borderWidth: isDark ? 1 : 0, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, overflow: 'hidden', opacity: pressed ? 0.92 : 1 })}>
             <View style={{ flex: 1, gap: 6, alignItems: 'flex-start' }}>
               <T w="bold" size={12} color="rgba(255,255,255,0.7)">{sl.kicker}</T>
@@ -54,7 +60,7 @@ function Promo({ slides }: { slides: Slide[] }) {
               </View>
             </View>
             <Fan books={sl.books} square={sl.square} />
-          </Pressable>
+          </PressScale>
         ))}
       </ScrollView>
       <View style={[s.row, { justifyContent: 'center', gap: 6 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -67,7 +73,7 @@ function Promo({ slides }: { slides: Slide[] }) {
 function ContinueCard({ it, onPress, width }: { it: LibItem; onPress: () => void; width: number }) {
   const b = byId(it.bookId), audio = it.format === 'audio';
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${audio ? 'ادامه شنیدن' : 'ادامه مطالعه'} ${b.title}، ${fa(it.progress)} درصد`} onPress={onPress}
+    <PressScale accessibilityRole="link" accessibilityLabel={`${audio ? 'ادامه شنیدن' : 'ادامه مطالعه'} ${b.title}، ${fa(it.progress)} درصد`} onPress={onPress}
       style={({ pressed }) => [s.row, { width, gap: 12, padding: 12, borderRadius: 16, backgroundColor: pressed ? colors.soft2 : colors.soft }]}>
       <Cover book={b} width={48} square={audio} radiusPx={4} />
       <View style={{ flex: 1, gap: 3 }}>
@@ -81,14 +87,14 @@ function ContinueCard({ it, onPress, width }: { it: LibItem; onPress: () => void
       <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={audio ? 'play' : 'ebook'} size={18} color={colors.bg} />
       </View>
-    </Pressable>
+    </PressScale>
   );
 }
 
 export default function HomeScreen() {
   const nav = useNavigation<any>();
   const { width } = useWindowDimensions();
-  const { library, notifs, favorites, loggedIn } = useStore();
+  const { library, notifs, favorites, loggedIn, user } = useStore();
   const [filter, setFilter] = useState<'all' | FormatKey>('all');
   const fit = (list: Book[]) => list.filter((b) => filter === 'all' || b.formats.some((f) => f.key === filter));
   const open = (id: string) => nav.navigate('Book', { id });
@@ -99,7 +105,8 @@ export default function HomeScreen() {
   const likedCats = new Set([...library.map((l) => byId(l.bookId).category), ...favorites.map((f) => byId(f).category)]);
   const owned = new Set(library.map((l) => l.bookId));
   const forYou = fit(sortBooks(BOOKS.filter((b) => !owned.has(b.id) && likedCats.has(b.category)), 'rating')).slice(0, 8);
-  const continuing = loggedIn ? [lastOpened(library, 'ebook'), lastOpened(library, 'audio')].filter((x): x is LibItem => !!x) : [];
+  const reading = loggedIn ? lastOpened(library, 'ebook') : undefined;
+  const continuing = loggedIn ? [reading, lastOpened(library, 'audio')].filter((x): x is LibItem => !!x) : [];
   const audioBooks = sortBooks(BOOKS.filter((b) => b.audioDuration), 'popular').slice(0, 8);
 
   const slides: Slide[] = [
@@ -119,26 +126,33 @@ export default function HomeScreen() {
           <IconButton name="bell" label={unread ? `اعلان‌ها، ${fa(unread)} خوانده‌نشده` : 'اعلان‌ها'} badge={unread ? fa(unread) : undefined} onPress={() => nav.navigate('Notifications')} />
         </View>
 
+        {loggedIn && user?.name ? (
+          <Appear style={{ paddingHorizontal: 16, paddingTop: 2, paddingBottom: 10 }}>
+            <T w="extrabold" size={22} style={{ lineHeight: 34 }}>{greeting()}، {user.name.split(' ')[0]}</T>
+            <T size={14} color={colors.text2}>{reading ? `«${byId(reading.bookId).title}» منتظر شماست.` : 'امروز چه می‌خوانید؟'}</T>
+          </Appear>
+        ) : null}
+
         <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
-          <Pressable accessibilityRole="search" accessibilityLabel="جستجوی کتاب، نویسنده یا ناشر" onPress={() => nav.navigate('Search')}
+          <PressScale scaleTo={0.985} accessibilityRole="search" accessibilityLabel="جستجوی کتاب، نویسنده یا ناشر" onPress={() => nav.navigate('Search')}
             style={({ pressed }) => [s.row, { gap: 10, height: 46, paddingHorizontal: 14, backgroundColor: pressed ? colors.soft2 : colors.soft, borderRadius: 12 }]}>
             <Icon name="search" size={19} color={colors.text2} />
             <T color={colors.muted} size={14.5} style={{ flex: 1 }}>کتاب، نویسنده، ناشر…</T>
-          </Pressable>
+          </PressScale>
         </View>
 
         {isIosBrowser() ? (
-          <Pressable accessibilityRole="link" onPress={() => nav.navigate('Install')} style={[s.row, { marginHorizontal: 16, marginTop: 12, paddingVertical: 10, gap: 10 }]}>
+          <PressScale accessibilityRole="link" onPress={() => nav.navigate('Install')} style={[s.row, { marginHorizontal: 16, marginTop: 12, paddingVertical: 10, gap: 10 }]}>
             <Icon name="iosshare" size={20} color={colors.text2} />
             <T size={13.5} color={colors.text2} style={{ flex: 1 }}>هایپر کتاب را روی صفحه اصلی آیفون نصب کنید</T>
             <T w="bold" size={13.5} color={colors.red}>نصب</T>
-          </Pressable>
+          </PressScale>
         ) : null}
 
-        <Promo slides={slides} />
+        <Appear delay={60}><Promo slides={slides} /></Appear>
 
         {continuing.length ? (
-          <View style={{ paddingTop: 28, gap: 12 }}>
+          <Appear delay={120} style={{ paddingTop: 28, gap: 12 }}>
             <T w="extrabold" size={19} style={{ paddingHorizontal: 16 }} accessibilityRole="header">ادامه بدهید</T>
             <HRow gap={10}>
               {continuing.map((it) => (
@@ -146,37 +160,39 @@ export default function HomeScreen() {
                   onPress={() => nav.navigate(it.format === 'audio' ? 'Player' : 'Reader', { id: it.bookId })} />
               ))}
             </HRow>
-          </View>
+          </Appear>
         ) : null}
 
+        <Appear delay={180}>
         <Section title="دسته‌بندی‌ها" onAction={() => cats({})}>
           <HRow gap={6}>
             {CATEGORIES.map((c) => (
-              <Pressable key={c.key} accessibilityRole="link" accessibilityLabel={`دسته ${c.name}`} onPress={() => cats({ cat: c.name })}
+              <PressScale key={c.key} accessibilityRole="link" accessibilityLabel={`دسته ${c.name}`} onPress={() => cats({ cat: c.name })}
                 style={({ pressed }) => ({ alignItems: 'center', gap: 8, width: 72, opacity: pressed ? 0.7 : 1 })}>
                 <CatIcon k={c.key} tile={64} size={40} />
                 <T w="medium" size={12.5}>{c.name}</T>
-              </Pressable>
+              </PressScale>
             ))}
           </HRow>
         </Section>
+        </Appear>
 
-        <View style={{ paddingTop: 28 }}>
+        <Appear delay={240} style={{ paddingTop: 28 }}>
           <HRow gap={8}>
             {FILTERS.map((f) => <Chip key={f.k} label={f.label} active={filter === f.k} onPress={() => setFilter(f.k)} />)}
           </HRow>
-        </View>
+        </Appear>
 
         {forYou.length ? (
-          <Section title="پیشنهاد برای شما" sub="بر اساس کتابخانه و علاقه‌مندی‌هایتان" onAction={() => cats({ sort: 'rating' })}>
+          <Appear delay={300}><Section title="پیشنهاد برای شما" sub="بر اساس کتابخانه و علاقه‌مندی‌هایتان" onAction={() => cats({ sort: 'rating' })}>
             <HRow>{forYou.map((b) => <BookCard key={b.id} book={b} width={124} onPress={() => open(b.id)} />)}</HRow>
-          </Section>
+          </Section></Appear>
         ) : null}
 
         <Section title="پرفروش‌های هفته" onAction={() => cats({ sort: 'popular' })}>
           <View style={{ paddingHorizontal: 16 }}>
             {fit(bestsellers(16)).slice(0, 4).map((b, i) => (
-              <Pressable key={b.id} accessibilityRole="link" accessibilityLabel={`رتبه ${fa(i + 1)}: ${b.title}`} onPress={() => open(b.id)}
+              <PressScale key={b.id} accessibilityRole="link" accessibilityLabel={`رتبه ${fa(i + 1)}: ${b.title}`} onPress={() => open(b.id)}
                 style={({ pressed }) => [s.row, { gap: 14, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}>
                 <T w="extrabold" size={22} color={colors.muted} style={{ width: 22, textAlign: 'center' }}>{fa(i + 1)}</T>
                 <Cover book={b} width={46} radiusPx={4} />
@@ -185,7 +201,7 @@ export default function HomeScreen() {
                   <T size={12.5} color={colors.text2} numberOfLines={1}>{b.author}</T>
                 </View>
                 <T w="bold" size={14}>{price(lowestPrice(b).price)}</T>
-              </Pressable>
+              </PressScale>
             ))}
           </View>
         </Section>
@@ -197,26 +213,26 @@ export default function HomeScreen() {
                 <T w="extrabold" size={19} color="#fff" accessibilityRole="header">کتاب‌های صوتی</T>
                 <T size={13} color="#A8A29E">با صدای راویان حرفه‌ای، آنلاین و آفلاین</T>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="مشاهده همه کتاب‌های صوتی" onPress={() => cats({ fmt: 'audio' })} hitSlop={8} style={[s.row, { gap: 2, minHeight: 36 }]}>
+              <PressScale accessibilityRole="button" accessibilityLabel="مشاهده همه کتاب‌های صوتی" onPress={() => cats({ fmt: 'audio' })} hitSlop={8} style={[s.row, { gap: 2, minHeight: 36 }]}>
                 <T w="medium" size={13} color="#D6D3D1">مشاهده همه</T>
                 <Icon name="cl" size={16} color="#D6D3D1" />
-              </Pressable>
+              </PressScale>
             </View>
             <HRow>
               {audioBooks.map((b) => (
-                <Pressable key={b.id} accessibilityRole="link" accessibilityLabel={`${b.title}، ${b.audioDuration}`} onPress={() => open(b.id)} style={({ pressed }) => ({ width: 136, gap: 8, opacity: pressed ? 0.8 : 1 })}>
+                <PressScale key={b.id} accessibilityRole="link" accessibilityLabel={`${b.title}، ${b.audioDuration}`} onPress={() => open(b.id)} style={({ pressed }) => ({ width: 136, gap: 8, opacity: pressed ? 0.8 : 1 })}>
                   <View>
                     <Cover book={b} width="100%" square radiusPx={8} />
-                    <Pressable accessibilityRole="button" accessibilityLabel={`شنیدن نمونه ${b.title}`} onPress={() => nav.navigate('Player', { id: b.id })} hitSlop={6}
+                    <PressScale accessibilityRole="button" accessibilityLabel={`شنیدن نمونه ${b.title}`} onPress={() => nav.navigate('Player', { id: b.id })} hitSlop={6}
                       style={{ position: 'absolute', bottom: 8, left: 8, width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
                       <Icon name="play" size={16} color="#1C1917" />
-                    </Pressable>
+                    </PressScale>
                   </View>
                   <View>
                     <T w="bold" size={14} color="#fff" numberOfLines={1}>{b.title}</T>
                     <T size={12} color="#A8A29E">{b.audioDuration}</T>
                   </View>
-                </Pressable>
+                </PressScale>
               ))}
             </HRow>
           </View>

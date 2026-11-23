@@ -1,4 +1,5 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouteProgress } from '../components/motion';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReaderHost } from '../reader/ReaderHost';
@@ -33,10 +34,20 @@ export default function ReaderScreen({ route, navigation }: ScreenProps<'Reader'
   }, [navigation, id]);
   const onClose = useCallback(() => navigation.goBack(), [navigation]);
 
+  // keep the top progress bar running until the book is decrypted and rendered (max 10 s)
+  const progress = useRouteProgress();
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    release.current = progress.hold();
+    const t = setTimeout(() => release.current?.(), 10000);
+    return () => { clearTimeout(t); release.current?.(); };
+  }, [progress, id]);
+  const onReady = useCallback(() => release.current?.(), []);
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#E8E8EC' }} edges={['top', 'bottom']}>
       {hydrated ? (
-        <ReaderHost key={id} bookId={id} startPage={startPage} sample={sample} onClose={onClose} onProgress={onProgress} onBuy={onBuy} />
+        <ReaderHost key={id} bookId={id} startPage={startPage} sample={sample} onClose={onClose} onProgress={onProgress} onBuy={onBuy} onReady={onReady} />
       ) : null}
       {recording ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#1F1F24', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 }}>

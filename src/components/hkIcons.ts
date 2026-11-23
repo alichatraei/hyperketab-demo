@@ -1,0 +1,57 @@
+// Hyper Ketab icon set — book-themed, drawn on a 24 px grid with 1.8 px round strokes.
+// Each icon has a line drawing (`HK_ICONS`) and an optional duotone accent (`ACCENTS`) that is filled
+// with the brand colour underneath the strokes: a book-shaped door on «خانه», a ribbon in the bag,
+// a red spine on the library shelf… Render with <Icon duo /> to show the accent.
+
+export const HK_ICONS: Record<string, { f: boolean; d: string }> = {
+  home: { f: false, d: '<path d="M3.5 10.8 12 4.2l8.5 6.6"/><path d="M5.5 9.3V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.3"/><path d="M9 20.5v-4.3c1-.7 2-.7 3 0 1-.7 2-.7 3 0v4.3M12 16.2v4.3"/>' },
+  grid: { f: false, d: '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><circle cx="16.75" cy="16.75" r="3.35"/>' },
+  library: { f: false, d: '<rect x="3.8" y="4.5" width="4.2" height="15" rx="1.1"/><rect x="10" y="7.5" width="4.2" height="12" rx="1.1"/><path d="M16.2 6.6l3-.8 2.9 12.4-3 .8z"/><path d="M2.5 20.5h19"/>' },
+  bag: { f: false, d: '<path d="M5.2 8.2h13.6l-1.1 11a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>' },
+  user: { f: false, d: '<circle cx="12" cy="8.3" r="3.8"/><path d="M4.5 20.5c.7-3.7 3.8-5.7 7.5-5.7s6.8 2 7.5 5.7"/>' },
+  search: { f: false, d: '<circle cx="10.5" cy="10.5" r="6.3"/><path d="M8.2 9.3h4.6M8.2 11.9h3"/><path d="M15.3 15.3 20 20"/>' },
+  bell: { f: false, d: '<path d="M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.6 2.1H4.6z"/><path d="M12 3v2.2"/>' },
+  ebook: { f: false, d: '<rect x="5.5" y="2.5" width="13" height="19" rx="2.6"/><path d="M8.8 7h6.4M8.8 10.4h6.4M8.8 13.8h3.8"/>' },
+  head: { f: false, d: '<path d="M4 15.5V12a8 8 0 0 1 16 0v3.5"/><rect x="3" y="14" width="4.6" height="7" rx="1.8"/><rect x="16.4" y="14" width="4.6" height="7" rx="1.8"/>' },
+  pbook: { f: false, d: '<path d="M5 19.2V5.2A2.2 2.2 0 0 1 7.2 3H19v14H7.2A2.2 2.2 0 0 0 5 19.2 1.8 1.8 0 0 0 6.8 21H19"/>' },
+  wallet: { f: false, d: '<path d="M5 7.5v-.7a2.3 2.3 0 0 1 2.3-2.3H17v3"/><rect x="3.5" y="7.5" width="17" height="12" rx="2.6"/>' },
+  tag: { f: false, d: '<path d="M3.8 12.7V5A1.2 1.2 0 0 1 5 3.8h7.7l7.7 7.7a1.6 1.6 0 0 1 0 2.3l-6 6a1.6 1.6 0 0 1-2.3 0z"/>' },
+  truck: { f: false, d: '<rect x="2.8" y="6" width="11.2" height="10" rx="1.2"/><path d="M14 9.5h3.7l3.3 3.5v3h-7"/><circle cx="7" cy="17.6" r="1.9"/><circle cx="17.2" cy="17.6" r="1.9"/>' },
+  download: { f: false, d: '<path d="M12 3.8v10.6M7.6 10.2l4.4 4.4 4.4-4.4"/><path d="M4.5 15.8v2.6a2.1 2.1 0 0 0 2.1 2.1h10.8a2.1 2.1 0 0 0 2.1-2.1v-2.6"/>' },
+  chat: { f: false, d: '<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V14a2 2 0 0 1-2 2H9.8l-4.2 3.6a.7.7 0 0 1-1.1-.5z"/>' },
+  settings: { f: false, d: '<circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3 1a7.5 7.5 0 0 0-2.6-1.5L14 2.6h-4l-.5 2.5a7.5 7.5 0 0 0-2.6 1.5l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-1a7.5 7.5 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3 1 2-3.4z"/>' },
+};
+
+/** Duotone accents: drawn filled under the strokes. `o` = fill opacity (default 1). */
+export const ACCENTS: Record<string, { d: string; o?: number }> = {
+  home: { d: '<path d="M9 20.5v-4.3c1-.7 2-.7 3 0 1-.7 2-.7 3 0v4.3z"/>' },
+  grid: { d: '<circle cx="16.75" cy="16.75" r="3.35"/>' },
+  library: { d: '<rect x="10" y="7.5" width="4.2" height="12" rx="1.1"/>' },
+  bag: { d: '<path d="M10.4 13.2h3.2v5.4l-1.6-1.2-1.6 1.2z"/>' },
+  user: { d: '<path d="M4.5 20.5c.7-3.7 3.8-5.7 7.5-5.7s6.8 2 7.5 5.7z"/>', o: 0.3 },
+  search: { d: '<path d="M14.6 16 16 14.6l4.8 4.8a1 1 0 0 1-1.4 1.4z"/>' },
+  bell: { d: '<path d="M9.8 20.2a2.2 2.2 0 0 0 4.4 0z"/><circle cx="17.6" cy="6.2" r="2.2"/>' },
+  heart: { d: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>', o: 0.25 },
+  ebook: { d: '<rect x="10.2" y="17.2" width="3.6" height="1.8" rx=".9"/><rect x="8.8" y="6.1" width="6.4" height="1.8" rx=".9"/>' },
+  head: { d: '<rect x="3" y="14" width="4.6" height="7" rx="1.8"/><rect x="16.4" y="14" width="4.6" height="7" rx="1.8"/>' },
+  pbook: { d: '<path d="M13.5 3h3.2v7l-1.6-1.3-1.6 1.3z"/>' },
+  wallet: { d: '<path d="M15.2 11.8h5.3v4.4h-5.3a2.2 2.2 0 0 1 0-4.4z"/>' },
+  tag: { d: '<circle cx="8.3" cy="8.3" r="1.9"/>' },
+  truck: { d: '<rect x="5.6" y="8.6" width="5.6" height="4.6" rx=".8"/>' },
+  download: { d: '<path d="M4.5 15.8v2.6a2.1 2.1 0 0 0 2.1 2.1h10.8a2.1 2.1 0 0 0 2.1-2.1v-2.6z"/>', o: 0.3 },
+  bookmark: { d: '<path d="M6.5 3.5h11v17l-5.5-3.8-5.5 3.8z"/>', o: 0.3 },
+  chat: { d: '<circle cx="8.7" cy="10.3" r="1.15"/><circle cx="12" cy="10.3" r="1.15"/><circle cx="15.3" cy="10.3" r="1.15"/>' },
+  settings: { d: '<circle cx="12" cy="12" r="3"/>' },
+  pin: { d: '<circle cx="12" cy="10" r="2.5"/>' },
+  card: { d: '<rect x="3" y="8.2" width="18" height="2.6"/>' },
+  shield: { d: '<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5-7.5-9.5V6z"/>', o: 0.25 },
+  moon: { d: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z"/>', o: 0.25 },
+  zap: { d: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>', o: 0.3 },
+  gift: { d: '<rect x="10.6" y="8" width="2.8" height="12.5"/>' },
+  clock: { d: '<circle cx="12" cy="12" r="1.6"/>' },
+  eye: { d: '<circle cx="12" cy="12" r="3"/>' },
+  invite: { d: '<circle cx="9" cy="8" r="3.5"/>', o: 0.3 },
+  devices: { d: '<rect x="17.5" y="9" width="4" height="10" rx="1"/>' },
+  logout: { d: '<path d="M14 4h5v16h-5z"/>', o: 0.25 },
+  trash: { d: '<path d="M6.5 7l1 13h9l1-13z"/>', o: 0.2 },
+};

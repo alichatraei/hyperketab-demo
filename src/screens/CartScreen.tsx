@@ -7,6 +7,7 @@ import { byId, formatOf } from '../data/books';
 import { Button, Card, Cover, Empty, FormatBadge, Icon, IconButton, Input, Progress, s, T, useToast } from '../components/ui';
 import { CartItem, FREE_SHIPPING, useStore } from '../state/store';
 import { api, ApiError } from '../api';
+import { Appear } from '../components/motion';
 
 function Row({ it }: { it: CartItem }) {
   const nav = useNavigation<any>();
@@ -79,7 +80,7 @@ export default function CartScreen() {
                   <Icon name="zap" size={20} color={colors.text2} />
                   <View><T w="bold">کتاب‌های دیجیتال</T><T size={11.5} color={colors.text2}>تحویل فوری در کتابخانه، بدون هزینه ارسال</T></View>
                 </View>
-                {digital.map((it) => <Row key={it.bookId + it.format} it={it} />)}
+                {digital.map((it, i) => <Appear key={it.bookId + it.format} delay={i * 50} from={8}><Row it={it} /></Appear>)}
               </Card>
             ) : null}
             {physical.length ? (
@@ -92,7 +93,7 @@ export default function CartScreen() {
                   <T w="medium" size={13} color={left ? colors.ink : colors.ok}>{left ? `${price(left)} تومان دیگر تا ارسال رایگان` : 'ارسال این سفارش رایگان است'}</T>
                   <View style={s.row}><Progress value={(totals.physical / FREE_SHIPPING) * 100} color={left ? colors.ink : colors.ok} /></View>
                 </View>
-                {physical.map((it) => <Row key={it.bookId + it.format} it={it} />)}
+                {physical.map((it, i) => <Appear key={it.bookId + it.format} delay={i * 50} from={8}><Row it={it} /></Appear>)}
               </Card>
             ) : null}
 

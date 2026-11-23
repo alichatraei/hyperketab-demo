@@ -23,7 +23,7 @@ export const READER_URL: string =
 const READER_ORIGIN = (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(READER_URL) || [READER_URL])[0];
 const fromReader = (url?: string) => !!url && (url === READER_ORIGIN || url.startsWith(READER_ORIGIN + '/'));
 
-export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onBuy }: ReaderHostProps) {
+export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onBuy, onReady }: ReaderHostProps) {
   // startPage is only the initial position: progress updates must not change the uri (that would reload the book)
   const [firstPage] = useState(startPage);
   const uri = useMemo(() => `${READER_URL}?${readerQuery(bookId, firstPage, sample, true)}`, [bookId, firstPage, sample]);
@@ -31,7 +31,7 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
   const onMessage = (e: WebViewMessageEvent) => {
     if (e.nativeEvent.url && !fromReader(e.nativeEvent.url)) return;
     try {
-      handleReaderMessage(JSON.parse(e.nativeEvent.data), { onClose, onProgress, onBuy });
+      handleReaderMessage(JSON.parse(e.nativeEvent.data), { onClose, onProgress, onBuy, onReady });
     } catch {}
   };
 
