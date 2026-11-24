@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Android release signing (private) and build outputs
+keystore.properties
+release/

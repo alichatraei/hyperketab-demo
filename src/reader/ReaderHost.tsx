@@ -3,7 +3,9 @@
 // otherwise the reader hosted next to the PWA. In production the licence/key exchange goes through the
 // hyperketab-api WooCommerce plugin.
 import React, { useMemo, useState } from 'react';
+import { Platform } from 'react-native';
 import Constants from 'expo-constants';
+import { Paths } from 'expo-file-system';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { handleReaderMessage, readerQuery, type ReaderHostProps } from './shared';
 
@@ -12,15 +14,30 @@ export type { ReaderHostProps } from './shared';
 const extra = (Constants.expoConfig?.extra ?? {}) as { readerUrl?: unknown };
 const hostUri = Constants.expoConfig?.hostUri;
 
+// Release builds ship the reader + encrypted books inside the app (plugins/with-native-reader.js):
+// Android as APK assets, iOS as an `hk` folder in the app bundle.
+function bundledBase(): string {
+  if (Platform.OS === 'android') return 'file:///android_asset/hk/';
+  if (Platform.OS === 'ios') {
+    try { return Paths.bundle.uri.replace(/\/?$/, '/') + 'hk/'; } catch { return ''; }
+  }
+  return '';
+}
+const BUNDLED = bundledBase();
+
 export const READER_URL: string =
   typeof extra.readerUrl === 'string' && extra.readerUrl
     ? extra.readerUrl
     : __DEV__ && hostUri
       ? `http://${hostUri}/reader/index.html`
-      : 'https://hyperketab.com/app/reader/index.html';
+      : BUNDLED
+        ? `${BUNDLED}reader/index.html`
+        : 'https://hyperketab.com/app/reader/index.html';
 
-// scheme://host[:port] of the reader; the WebView may only show pages from there (dev http included)
-const READER_ORIGIN = (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(READER_URL) || [READER_URL])[0];
+const LOCAL = !!BUNDLED && READER_URL.startsWith(BUNDLED);
+// Where the WebView may navigate: the reader's origin (scheme://host[:port]) or, for the bundled copy,
+// only our own `hk` folder — never other files on the device.
+const READER_ORIGIN = LOCAL ? BUNDLED.slice(0, -1) : (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(READER_URL) || [READER_URL])[0];
 const fromReader = (url?: string) => !!url && (url === READER_ORIGIN || url.startsWith(READER_ORIGIN + '/'));
 
 export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onBuy, onReady }: ReaderHostProps) {
@@ -38,7 +55,7 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
   return (
     <WebView
       source={{ uri }}
-      originWhitelist={[READER_ORIGIN]}
+      originWhitelist={LOCAL ? ['file://*'] : [READER_ORIGIN]}
       onShouldStartLoadWithRequest={(req) => fromReader(req.url) || req.url === 'about:blank'}
       onMessage={onMessage}
       // anti-copy / anti-leak
@@ -46,7 +63,11 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
       textInteractionEnabled={false}
       setSupportMultipleWindows={false}
       javaScriptCanOpenWindowsAutomatically={false}
-      allowFileAccess={false}
+      // the bundled reader loads its own scripts/books from the app's `hk` folder (navigation is locked to it above)
+      allowFileAccess={LOCAL}
+      allowingReadAccessToURL={LOCAL ? BUNDLED : undefined}
+      allowFileAccessFromFileURLs={LOCAL}
+      allowUniversalAccessFromFileURLs={false}
       allowsBackForwardNavigationGestures={false}
       mixedContentMode="never"
       // the reader keeps highlights in localStorage and the encrypted offline copy in IndexedDB

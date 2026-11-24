@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Appear, PressScale } from '../components/motion';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,24 +43,38 @@ function Promo({ slides }: { slides: Slide[] }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 560) - 32;
   const [i, setI] = useState(0);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setI(Math.min(slides.length - 1, Math.round(Math.abs(e.nativeEvent.contentOffset.x) / (W + 12))));
+  // Which banner is showing = the one whose on-screen centre is nearest the screen centre, measured after
+  // scrolling settles. Screen positions mean the same on web, iOS and Android; RTL scroll offsets do not.
+  const slideRefs = useRef<(React.ComponentRef<typeof View> | null)[]>([]);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const measure = () => {
+    const dist = slideRefs.current.map((r) => new Promise<number>((res) => (r ? r.measureInWindow((x, _y, w) => res(Math.abs(x + w / 2 - width / 2))) : res(Infinity))));
+    Promise.all(dist).then((d) => setI(d.reduce((best, v, k) => (v < d[best] ? k : best), 0)));
+  };
+  const onScroll = () => {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(measure, 90);
+  };
+  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
   return (
     <View style={{ paddingTop: 20, gap: 12 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={W + 12} decelerationRate="fast" disableIntervalMomentum
         onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
-        {slides.map((sl) => (
-          <PressScale key={sl.key} accessibilityRole="link" accessibilityLabel={`${sl.kicker}: ${sl.title}`} onPress={sl.onPress}
-            style={({ pressed }) => ({ width: W, height: 184, borderRadius: 20, backgroundColor: sl.bg, borderWidth: isDark ? 1 : 0, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, overflow: 'hidden', opacity: pressed ? 0.92 : 1 })}>
-            <View style={{ flex: 1, gap: 6, alignItems: 'flex-start' }}>
-              <T w="bold" size={12} color="rgba(255,255,255,0.7)">{sl.kicker}</T>
-              <T w="extrabold" size={19} color="#fff" style={{ lineHeight: 30 }}>{sl.title}</T>
-              <View style={[s.row, { gap: 4, marginTop: 6, backgroundColor: '#fff', borderRadius: 99, paddingHorizontal: 14, height: 34 }]}>
-                <T w="bold" size={13} color="#1C1917">{sl.cta}</T>
-                <Icon name="cl" size={14} color="#1C1917" />
+        {slides.map((sl, k) => (
+          <View key={sl.key} ref={(el) => { slideRefs.current[k] = el; }} collapsable={false}>
+            <PressScale accessibilityRole="link" accessibilityLabel={`${sl.kicker}: ${sl.title}`} onPress={sl.onPress}
+              style={({ pressed }) => ({ width: W, height: 184, borderRadius: 20, backgroundColor: sl.bg, borderWidth: isDark ? 1 : 0, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, overflow: 'hidden', opacity: pressed ? 0.92 : 1 })}>
+              <View style={{ flex: 1, gap: 6, alignItems: 'flex-start' }}>
+                <T w="bold" size={12} color="rgba(255,255,255,0.7)">{sl.kicker}</T>
+                <T w="extrabold" size={19} color="#fff" style={{ lineHeight: 30 }}>{sl.title}</T>
+                <View style={[s.row, { gap: 4, marginTop: 6, backgroundColor: '#fff', borderRadius: 99, paddingHorizontal: 14, height: 34 }]}>
+                  <T w="bold" size={13} color="#1C1917">{sl.cta}</T>
+                  <Icon name="cl" size={14} color="#1C1917" />
+                </View>
               </View>
-            </View>
-            <Fan books={sl.books} square={sl.square} />
-          </PressScale>
+              <Fan books={sl.books} square={sl.square} />
+            </PressScale>
+          </View>
         ))}
       </ScrollView>
       <View style={[s.row, { justifyContent: 'center', gap: 6 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

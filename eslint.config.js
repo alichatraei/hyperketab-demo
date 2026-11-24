@@ -7,7 +7,7 @@ module.exports = defineConfig([
   expoConfig,
   {
     // build output and vendored pdf.js bundles
-    ignores: ['dist/*', 'public/reader/pdf.min.js', 'public/reader/pdf.worker.min.js'],
+    ignores: ['dist/*', 'android/*', 'ios/*', 'public/reader/pdf.min.js', 'public/reader/pdf.worker.min.js'],
   },
   {
     files: ['scripts/**/*.{js,mjs}'],

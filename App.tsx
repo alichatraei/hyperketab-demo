@@ -10,6 +10,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { applyScheme, colors, fa, FONT_FILES, isDark, PHYS_LEFT } from './src/theme';
 import { Icon, T, ToastProvider } from './src/components/ui';
 import { RouteProgressProvider, ScreenEnter, useBump, useRouteProgress } from './src/components/motion';
+import InstallGate from './src/components/InstallGate';
+import { isStandalone } from './src/web/install';
 import { StoreProvider, useStore } from './src/state/store';
 import type { RootStack, Tabs } from './src/navigation';
 import HomeScreen from './src/screens/HomeScreen';
@@ -197,6 +199,11 @@ function Splash() {
 export default function App() {
   const [loaded] = useFonts(FONT_FILES);
   if (!loaded) return <Splash />;
+  // Web: the platform only runs as an installed home-screen app; in a browser tab show install steps instead.
+  // (Skipped in development so `expo start --web` stays usable.)
+  if (Platform.OS === 'web' && !__DEV__ && !isStandalone()) {
+    return <SafeAreaProvider><InstallGate /></SafeAreaProvider>;
+  }
   return (
     <SafeAreaProvider>
       <StoreProvider>

@@ -15,7 +15,9 @@
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/icon.png"
-      }
+      },
+      "versionCode": 1,
+      "permissions": []
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -28,16 +30,35 @@
     "scheme": "hyperketab",
     "plugins": [
       [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": true
+        }
+      ],
+      [
         "react-native-capture-protection",
         {
           "captureType": "base"
         }
       ],
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "image": "./assets/logo.png",
+            "backgroundColor": "#0F0E0D"
+          }
+        }
+      ],
+      "./plugins/with-native-reader"
     ],
-    "extra": {
-      "supportsRTL": true
-    }
+    "extra": {}
   }
 }
