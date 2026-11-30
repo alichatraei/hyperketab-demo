@@ -66,6 +66,19 @@ class TeraWalletDb implements WalletGateway
         return $this->record($wpUserId, 'debit', $amount, $note, $category);
     }
 
+    public function findByMarker(int $wpUserId, string $marker): ?string
+    {
+        // '!' as the LIKE escape character: the same on MySQL and sqlite (a backslash is not)
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $marker).'%';
+        $id = $this->db()->table($this->t('woo_wallet_transactions'))
+            ->where('user_id', $wpUserId)->where('deleted', 0)
+            ->whereRaw("details LIKE ? ESCAPE '!'", [$like])
+            ->orderByDesc('transaction_id')
+            ->value('transaction_id');
+
+        return $id !== null ? (string) $id : null;
+    }
+
     private function sum(ConnectionInterface $db, int $wpUserId): int
     {
         $raw = $db->table($this->t('woo_wallet_transactions'))

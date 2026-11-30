@@ -130,6 +130,11 @@ class PanelComponentsTest extends TestCase
             {
                 throw new RuntimeException('timeout');
             }
+
+            public function findByMarker(int $wpUserId, string $marker): ?string
+            {
+                throw new RuntimeException('timeout');
+            }
         });
 
         $this->get("/admin/customers/{$this->customer->id}")->assertOk()->assertSee('ارتباط با کیف پول سایت برقرار نشد');

@@ -66,6 +66,8 @@ class OrderResource extends Resource
 
     public const PAY_METHODS = ['wallet' => 'کیف پول', 'gateway' => 'درگاه بانکی'];
 
+    public const STOCK_SHORT = 'کسری موجودی';
+
     public const ADDRESS_LABELS = [
         'receiver' => 'گیرنده', 'phone' => 'تلفن', 'province' => 'استان', 'city' => 'شهر', 'line' => 'نشانی',
         'plaque' => 'پلاک', 'unit' => 'واحد', 'postal' => 'کد پستی', 'title' => 'عنوان',
@@ -162,6 +164,12 @@ class OrderResource extends Resource
                         Columns::dateTimeEntry('created_at', 'ثبت'),
                         Columns::dateTimeEntry('paid_at', 'پرداخت'),
                         TextEntry::make('coupon')->label('کد تخفیف')->placeholder('—'),
+                        TextEntry::make('stock_short')
+                            ->label('موجودی')
+                            ->state(fn (Order $record): string => self::STOCK_SHORT.' — موجودی نسخه چاپی هنگام پرداخت کافی نبود.')
+                            ->badge()
+                            ->color('danger')
+                            ->visible(fn (Order $record): bool => (bool) $record->stock_short),
                     ]),
 
                 Section::make('مبالغ')
@@ -256,6 +264,15 @@ class OrderResource extends Resource
                     ->formatStateUsing(fn (string $state): string => self::STATUSES[$state] ?? $state)
                     ->color(fn (string $state): string => self::STATUS_COLORS[$state] ?? 'gray')
                     ->sortable(),
+                // paid while the print stock had run out (OrderService::markPaid): needs the admin's attention
+                TextColumn::make('stock_short')
+                    ->label('موجودی')
+                    ->state(fn (Order $record): ?string => $record->stock_short ? self::STOCK_SHORT : null)
+                    ->badge()
+                    ->color('danger')
+                    ->icon(Heroicon::ExclamationTriangle)
+                    ->tooltip('سفارش پرداخت شده، ولی موجودی نسخه چاپی کافی نبود.')
+                    ->placeholder(''),
                 IconColumn::make('free_shipping')->label('ارسال رایگان')->boolean()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('tracking')->label('کد رهگیری')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 Columns::dateTime('created_at', 'ثبت'),
@@ -264,6 +281,10 @@ class OrderResource extends Resource
             ->filters([
                 SelectFilter::make('status')->label('وضعیت')->options(self::STATUSES)->multiple(),
                 SelectFilter::make('pay_method')->label('روش پرداخت')->options(self::PAY_METHODS),
+                Filter::make('stock_short')
+                    ->label('فقط سفارش‌هایی که موجودی چاپی نداشتند')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->where('stock_short', true)),
                 Filter::make('print')
                     ->label('فقط سفارش‌های چاپی (نیازمند ارسال)')
                     ->toggle()

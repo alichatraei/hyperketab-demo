@@ -2,6 +2,7 @@
 
 namespace App\Services\WordPress;
 
+use App\Exceptions\ApiException;
 use App\Services\WooCommerce\Client as WooCommerce;
 use App\Support\Phone;
 use Illuminate\Database\ConnectionInterface;
@@ -46,27 +47,53 @@ class UserDirectory
         return $row ? $this->present($row) : null;
     }
 
-    /** Searches every phone meta key (billing_phone, dina_user_mobile, …) in every usual spelling. */
+    /**
+     * The website account an OTP sign-in with this number belongs to: only usermeta keys that the site's SMS-login
+     * plugins write after verifying the number (hyperketab.wordpress.verified_phone_meta_keys), in every usual
+     * spelling. billing_phone and the like are typed by the customer and never verified, so they never link an
+     * account (anyone could put someone else's number there). Throws 409 `phone_ambiguous` when the number is
+     * verified on more than one account.
+     */
     public function findByPhone(string $phone): ?array
     {
         $normalized = Phone::normalize($phone);
         if (! $normalized) {
             return null;
         }
-        $keys = config('hyperketab.wordpress.phone_meta_keys');
-        $rows = $this->db()->table($this->t('usermeta'))
-            ->whereIn('meta_key', $keys)
+        $ids = $this->db()->table($this->t('usermeta'))
+            ->whereIn('meta_key', $this->verifiedPhoneKeys())
             ->whereIn('meta_value', Phone::variants($normalized))
-            ->orderBy('user_id')
-            ->get(['user_id', 'meta_key']);
-        if ($rows->isEmpty()) {
+            ->distinct()->orderBy('user_id')
+            ->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values();
+        if ($ids->isEmpty()) {
             return null;
         }
-        // prefer the key listed first in the config, then the oldest account
-        $best = $rows->sortBy(fn ($r) => [array_search($r->meta_key, $keys, true), $r->user_id])->first();
-        $user = $this->find((int) $best->user_id);
+        if ($ids->count() > 1) {
+            Log::warning('OTP sign-in refused: the number is verified on several website accounts', ['phone' => $normalized, 'wp_users' => $ids->all()]);
+            throw new ApiException(
+                'این شماره موبایل به بیش از یک حساب در سایت هایپر کتاب متصل است. لطفاً با ایمیل و رمز عبور وارد شوید و برای یکی کردن حساب‌ها با پشتیبانی تماس بگیرید.',
+                409,
+                ['code' => 'phone_ambiguous'],
+            );
+        }
+        $user = $this->find($ids->first());
 
         return $user ? ['phone' => $normalized] + $user : null;
+    }
+
+    /**
+     * sha256 of the user's current password hash, to sign app sessions out when the website password changes.
+     * null for accounts that have no real password of their own — phone-only signups (placeholder e-mail) and
+     * empty passwords — and for unknown users.
+     */
+    public function passwordFingerprint(int $id): ?string
+    {
+        $row = $this->db()->table($this->t('users'))->where('ID', $id)->first(['user_pass', 'user_email']);
+        if (! $row || trim((string) $row->user_pass) === '' || $this->isPlaceholderEmail((string) $row->user_email)) {
+            return null;
+        }
+
+        return hash('sha256', (string) $row->user_pass);
     }
 
     /** User + password hash for e-mail (or username) login. */
@@ -115,7 +142,7 @@ class UserDirectory
         return ['id' => $id, 'name' => $name ?? ($phone ?? $login), 'email' => $email, 'phone' => $phone];
     }
 
-    /** Name / e-mail edits from the app, mirrored to the website. */
+    /** Name edits from the app, mirrored to the website (e-mail only from trusted callers: the app cannot change it). */
     public function update(int $id, ?string $name, ?string $email): void
     {
         if ($this->woo->fake()) {
@@ -174,13 +201,15 @@ class UserDirectory
 
     private function present(object $row): array
     {
+        $phoneKeys = array_merge($this->verifiedPhoneKeys(), (array) config('hyperketab.wordpress.phone_meta_keys', []));
         $meta = $this->db()->table($this->t('usermeta'))->where('user_id', $row->ID)
-            ->whereIn('meta_key', array_merge(['first_name', 'last_name', 'billing_first_name', 'billing_last_name'], config('hyperketab.wordpress.phone_meta_keys')))
+            ->whereIn('meta_key', array_merge(['first_name', 'last_name', 'billing_first_name', 'billing_last_name'], $phoneKeys))
             ->pluck('meta_value', 'meta_key');
         $full = trim(($meta['first_name'] ?? '').' '.($meta['last_name'] ?? ''))
             ?: trim(($meta['billing_first_name'] ?? '').' '.($meta['billing_last_name'] ?? ''));
+        // for display / prefill only (verified keys first); never used to link an account
         $phone = null;
-        foreach (config('hyperketab.wordpress.phone_meta_keys') as $k) {
+        foreach ($phoneKeys as $k) {
             if ($phone = Phone::normalize($meta[$k] ?? null)) {
                 break;
             }
@@ -192,6 +221,12 @@ class UserDirectory
             'email' => $row->user_email ?: null,
             'phone' => $phone,
         ];
+    }
+
+    /** @return list<string> */
+    private function verifiedPhoneKeys(): array
+    {
+        return array_values((array) config('hyperketab.wordpress.verified_phone_meta_keys', ['dina_user_mobile', 'digits_phone_no']));
     }
 
     private function uniqueLogin(string $base): string

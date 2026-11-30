@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\ReaderController;
 use App\Http\Controllers\Api\V1\ShippingController;
 use App\Http\Controllers\Api\V1\SupportController;
 use App\Http\Controllers\Api\V1\WalletController;
+use App\Http\Middleware\RevokeOnPasswordChange;
 use Illuminate\Support\Facades\Route;
 
 // Mobile app API (Hyper Ketab). JSON only; errors are {message} in Persian. Customers authenticate with
@@ -34,7 +35,8 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
         });
     });
 
-    Route::middleware('auth:sanctum')->group(function () {
+    // RevokeOnPasswordChange: changing the website password signs the app out (401 code=session_revoked)
+    Route::middleware(['auth:sanctum', RevokeOnPasswordChange::class])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('me', [MeController::class, 'show'])->name('me');
         Route::patch('me', [MeController::class, 'update'])->name('me.update');

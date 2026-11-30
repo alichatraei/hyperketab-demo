@@ -101,6 +101,13 @@ class AdminPagesTest extends TestCase
         $this->get("/admin/books/{$this->book->id}/book-formats/{$this->ebook->id}/edit")->assertSee('فایل رمزنگاری شد');
         $this->get("/admin/orders/{$this->order->id}")->assertSee('HK-100200')->assertSee('کد پستی 1435913411');
         $this->get('/admin/shipping-preview')->assertSee('پیش‌نمایش محاسبه');
+        $this->get('/admin/orders')->assertDontSee('کسری موجودی');
+        $this->get("/admin/payments/{$this->payment->id}")->assertSee('واریز به کیف پول')->assertSee('هنوز واریز نشده');
+
+        // a paid print order that found no stock: red badge on the list and the order page
+        $this->order->update(['stock_short' => true]);
+        $this->get('/admin/orders')->assertSee('کسری موجودی');
+        $this->get("/admin/orders/{$this->order->id}")->assertSee('کسری موجودی');
     }
 
     public function test_content_admin_pages_render(): void

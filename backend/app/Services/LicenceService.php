@@ -26,13 +26,14 @@ class LicenceService
 
     public function issue(Customer $customer, Book $book, ?string $deviceId, ?string $deviceName = null, ?string $platform = null, bool $sample = false): array
     {
-        $format = $book->formats()->where('type', 'ebook')->where('is_active', true)->first();
-        if (! $format) {
+        $entitlement = Entitlement::where('customer_id', $customer->id)->where('book_id', $book->id)->where('format', 'ebook')->first();
+        // an edition taken off sale (is_active = false) stays readable for the customers who bought it
+        $format = $book->formats()->where('type', 'ebook')->first();
+        if (! $format || (! $entitlement && ! $format->is_active)) {
             throw new ApiException('این کتاب نسخه الکترونیک ندارد.', 404);
         }
         $deviceId = $this->deviceId($deviceId);
 
-        $entitlement = Entitlement::where('customer_id', $customer->id)->where('book_id', $book->id)->where('format', 'ebook')->first();
         if (! $sample && ! $entitlement) {
             throw new ApiException('برای خواندن کامل این کتاب ابتدا آن را بخرید. نمونه رایگان در دسترس است.', 403);
         }

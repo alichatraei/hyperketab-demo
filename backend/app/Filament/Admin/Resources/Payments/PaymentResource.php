@@ -102,6 +102,11 @@ class PaymentResource extends Resource
                         TextEntry::make('track_id')->label('شناسه پیگیری درگاه (trackId)')->placeholder('—')->copyable(),
                         TextEntry::make('ref_number')->label('شماره مرجع بانک')->placeholder('—')->copyable(),
                         TextEntry::make('card')->label('کارت')->placeholder('—'),
+                        // top-ups: credited to TeraWallet after the payment is verified (hk:reconcile-payments retries)
+                        Columns::dateTimeEntry('credited_at', 'واریز به کیف پول')
+                            ->placeholder('هنوز واریز نشده')
+                            ->visible(fn (Payment $record): bool => $record->kind === 'topup' && $record->status === 'paid'),
+                        TextEntry::make('wallet_txn')->label('تراکنش کیف پول')->placeholder('—')->visible(fn (Payment $record): bool => filled($record->wallet_txn)),
                         Columns::dateTimeEntry('created_at', 'ایجاد'),
                         Columns::dateTimeEntry('verified_at', 'تأیید'),
                     ]),

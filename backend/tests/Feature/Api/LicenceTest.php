@@ -63,6 +63,22 @@ class LicenceTest extends ApiTestCase
         $this->assertSame('AES-256-GCM', json_decode($env, true)['alg']);
     }
 
+    public function test_owners_keep_reading_an_edition_taken_off_sale(): void
+    {
+        $customer = $this->signIn($this->customer());
+        $book = $this->ebook();
+        Entitlement::create(['customer_id' => $customer->id, 'book_id' => $book->id, 'format' => 'ebook']);
+        $book->formats->first()->update(['is_active' => false]);
+
+        $this->licence($book, 'dev-1')->assertOk()->assertJsonPath('key', app(ReaderCrypto::class)->key($book->formats->first()->fresh()));
+        $this->getJson("/api/v1/files/{$book->id}")->assertOk();
+
+        // everyone else: gone, sample included
+        $this->signIn($this->customer('09129998877'));
+        $this->licence($book, 'dev-2', ['sample' => true])->assertNotFound();
+        $this->licence($book, 'dev-2')->assertNotFound();
+    }
+
     public function test_non_owner_only_ever_gets_the_sample_key(): void
     {
         $this->signIn($this->customer());

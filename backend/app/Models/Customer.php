@@ -12,6 +12,8 @@ class Customer extends Authenticatable
 
     protected $fillable = ['wp_user_id', 'name', 'phone', 'email', 'last_login_at'];
 
+    protected $hidden = ['wp_pass_fingerprint'];
+
     protected $casts = ['last_login_at' => 'datetime'];
 
     public function devices(): HasMany { return $this->hasMany(Device::class); }

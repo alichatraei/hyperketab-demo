@@ -35,7 +35,12 @@ class AuthController extends Controller
         return response()->json(['ttl' => $this->otp->issue($phone)]);
     }
 
-    /** POST /auth/verify {phone, code, device_id?, device_name?, platform?} → {token, user, isNew} */
+    /**
+     * POST /auth/verify {phone, code, device_id?, device_name?, platform?} → {token, user, isNew}
+     * Signs in to the website account whose number is verified by the site's SMS login (never one that merely lists
+     * it as billing phone); none → a new website customer with this number verified on it. 409 `phone_ambiguous`
+     * when several accounts have the number.
+     */
     public function verify(Request $request): JsonResponse
     {
         $phone = $this->phone($request);
@@ -43,9 +48,6 @@ class AuthController extends Controller
         $this->otp->verify($phone, (string) $request->input('code'));
 
         $wp = $this->users->findByPhone($phone);
-        if (! $wp && ($local = Customer::where('phone', $phone)->first())) {
-            $wp = $this->users->find($local->wp_user_id);
-        }
         $isNew = ! $wp;
         $wp ??= $this->users->create(phone: $phone);
 
@@ -67,14 +69,23 @@ class AuthController extends Controller
         return $this->session($request, $this->accounts->link($wp), false);
     }
 
-    /** POST /auth/register {name, email, password} */
+    /**
+     * POST /auth/register {name, email, password} — off unless HK_EMAIL_SIGNUP=true (403): nothing proves the
+     * e-mail belongs to the person signing up, so new app accounts sign up with a mobile number instead.
+     */
     public function register(Request $request): JsonResponse
     {
+        if (! config('hyperketab.auth.email_signup')) {
+            throw new ApiException('ثبت‌نام در اپ با شماره موبایل انجام می‌شود.', 403, ['code' => 'email_signup_disabled']);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'email' => ['required', 'email', 'max:100'],
             'password' => ['required', 'string', 'min:6', 'max:200'],
         ] + self::DEVICE);
+        if ($this->users->isPlaceholderEmail($data['email'])) {
+            throw new ApiException('این ایمیل قابل استفاده نیست.', 422);
+        }
         if ($this->users->emailTaken($data['email'])) {
             throw new ApiException('این ایمیل قبلاً ثبت شده است. وارد شوید یا رمز عبور را بازیابی کنید.', 422);
         }

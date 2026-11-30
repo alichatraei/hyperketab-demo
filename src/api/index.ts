@@ -95,17 +95,24 @@ export const isPhone = (p: string) => /^09\d{9}$/.test(p);
 export const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 
 /** Cart lines the coupon validator needs. */
-export type CouponLine = { format: FormatKey; amount: number };
+export type CouponLine = { format: FormatKey; amount: number; /** has a struck-through old price */ sale?: boolean };
 export type CouponResult = { coupon: Coupon; off: number };
 
+// Same rules as the server's CouponService::discount() — keep them in step.
+const FORMAT_GROUP: Record<FormatKey, string> = { ebook: 'کتاب‌های الکترونیک', audio: 'کتاب‌های صوتی', print: 'کتاب‌های چاپی' };
 export function couponDiscount(c: Coupon, lines: CouponLine[]): { off: number; error?: string } {
-  const base = lines.filter((l) => !c.format || l.format === c.format).reduce((s, l) => s + l.amount, 0);
-  const all = lines.reduce((s, l) => s + l.amount, 0);
+  const inFormat = lines.filter((l) => !c.format || l.format === c.format);
+  const sum = (ls: CouponLine[]) => ls.reduce((s, l) => s + l.amount, 0);
+  const base = sum(c.excludeSale ? inFormat.filter((l) => !l.sale) : inFormat);
+  const all = sum(lines);
   if (c.expires < Date.now()) return { off: 0, error: 'مهلت استفاده از این کد تمام شده است.' };
-  if (c.format && base === 0) return { off: 0, error: 'این کد فقط برای کتاب‌های صوتی است.' };
+  if (c.format && sum(inFormat) === 0) return { off: 0, error: `این کد فقط برای ${FORMAT_GROUP[c.format]} است.` };
+  if (c.excludeSale && base === 0) return { off: 0, error: 'این کد تخفیف برای کتاب‌های تخفیف‌دار قابل استفاده نیست.' };
   if (c.min && all < c.min) return { off: 0, error: `این کد برای خرید بالای ${c.min.toLocaleString('fa-IR')} تومان است.` };
+  if (c.maxSpend && all > c.maxSpend) return { off: 0, error: `این کد برای خرید تا سقف ${c.maxSpend.toLocaleString('fa-IR')} تومان است.` };
   const off = c.percent ? Math.round((base * c.percent) / 100) : c.amount ?? 0;
-  return { off: Math.min(off, c.max ?? Infinity, all) };
+  // never more than the lines the coupon applies to (same rule as the server's CouponService)
+  return { off: Math.min(off, c.max ?? Infinity, base) };
 }
 
 export const api = {

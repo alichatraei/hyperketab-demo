@@ -52,7 +52,10 @@ export default function CartScreen() {
   const apply = async () => {
     setBusy(true); setErr(null);
     try {
-      const lines = cart.map((c) => ({ format: c.format, amount: (formatOf(byId(c.bookId), c.format)?.price ?? 0) * c.qty }));
+      const lines = cart.map((c) => {
+        const f = formatOf(byId(c.bookId), c.format);
+        return { format: c.format, amount: (f?.price ?? 0) * c.qty, sale: !!f?.oldPrice };
+      });
       const r = await api.validateCoupon(code, lines);
       setCoupon(r.coupon.code);
       setCode('');

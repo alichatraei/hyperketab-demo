@@ -17,25 +17,25 @@ class MeController extends Controller
         return new CustomerResource($request->user());
     }
 
-    /** PATCH /me {name?, email?} — also updates the website account */
+    /**
+     * PATCH /me {name?} — also updates the website account. The e-mail is not changed from the app (nothing would
+     * verify the new address, and it is the website login): sending a different one is 422; the same one is ignored.
+     */
     public function update(Request $request, UserDirectory $users): CustomerResource
     {
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'min:2', 'max:100'],
-            'email' => ['sometimes', 'nullable', 'email', 'max:100'],
+            'email' => ['sometimes', 'nullable', 'string', 'max:190'],
         ]);
         $customer = $request->user();
+        $email = isset($data['email']) ? Str::lower(trim((string) $data['email'])) : '';
+        if ($email !== '' && ($users->isPlaceholderEmail($email) || $email !== Str::lower((string) $customer->email))) {
+            throw new ApiException('ایمیل حساب را فقط از بخش «حساب کاربری» سایت هایپر کتاب می‌توانید تغییر دهید.', 422, ['code' => 'email_change_on_website']);
+        }
         $name = isset($data['name']) ? trim($data['name']) : null;
-        $email = ! empty($data['email']) ? Str::lower(trim($data['email'])) : null;
-        if ($email === Str::lower((string) $customer->email)) {
-            $email = null;
-        }
-        if ($email && $users->emailTaken($email, $customer->wp_user_id)) {
-            throw new ApiException('این ایمیل برای حساب دیگری ثبت شده است.', 422);
-        }
-        if ($name || $email) {
-            $users->update($customer->wp_user_id, $name, $email);
-            $customer->update(array_filter(['name' => $name, 'email' => $email]));
+        if ($name) {
+            $users->update($customer->wp_user_id, $name, null);
+            $customer->update(['name' => $name]);
         }
 
         return new CustomerResource($customer);

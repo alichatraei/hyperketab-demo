@@ -326,7 +326,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const totals = useMemo<Totals>(() => {
     let subtotal = 0, discount = 0, physical = 0, physicalCount = 0, items = 0;
-    const lines: { format: FormatKey; amount: number }[] = [];
+    const lines: { format: FormatKey; amount: number; sale?: boolean }[] = [];
     for (const it of st.cart) {
       const f = formatOf(byId(it.bookId), it.format);
       if (!f) continue;
@@ -334,7 +334,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       subtotal += (f.oldPrice ?? f.price) * it.qty;
       discount += ((f.oldPrice ?? f.price) - f.price) * it.qty;
       if (it.format === 'print') { physical += f.price * it.qty; physicalCount += it.qty; }
-      lines.push({ format: it.format, amount: f.price * it.qty });
+      lines.push({ format: it.format, amount: f.price * it.qty, sale: !!f.oldPrice });
     }
     let couponOff = 0, couponError: string | undefined;
     const c = st.coupon ? COUPONS.find((x) => x.code === st.coupon) : undefined;

@@ -25,7 +25,7 @@ function Radio({ on, title, sub, right, icon, onPress, disabled }: { on: boolean
 
 export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) {
   const toast = useToast();
-  const { totals, cart, addresses, defaultAddress, wallet, loggedIn, placeOrder, applyOrder, coupon, shippingRules } = useStore();
+  const { totals, cart, addresses, defaultAddress, wallet, loggedIn, placeOrder, applyOrder, coupon, shippingRules, sync } = useStore();
   const hasPrint = cart.some((c) => c.format === 'print');
   const address = addresses.find((a) => a.id === defaultAddress) ?? addresses[0];
   const methods = methodsFor(shippingRules, address?.city);
@@ -77,6 +77,8 @@ export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) 
         navigation.navigate('Gateway', { kind: 'order', amount: total, orderId, payload: { ship, shipping, packaging, addressId: address?.id } });
       }
     } catch (e) {
+      // 502 payment_pending: the wallet couldn't confirm in time — the server settles it; refresh orders and balance
+      if (e instanceof ApiError && e.status === 502) sync();
       toast(e instanceof ApiError ? e.message : 'ثبت سفارش ممکن نشد. دوباره تلاش کنید.');
     } finally { setBusy(false); }
   };

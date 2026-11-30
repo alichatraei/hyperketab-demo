@@ -27,4 +27,11 @@ interface WalletGateway
 
     /** Take money; returns the transaction id. Throws \App\Exceptions\InsufficientBalance when short. */
     public function debit(int $wpUserId, int $amount, string $note, string $category = 'other'): string;
+
+    /**
+     * The id of this user's (non-deleted) transaction whose note contains $marker, or null. The app puts a unique
+     * marker in every note it writes ([HK-PAY-{payment id}] for top-ups, [HK-ORD-{order number}] for order debits),
+     * so a credit/debit whose answer was lost (timeout, bad response) is found instead of being repeated.
+     */
+    public function findByMarker(int $wpUserId, string $marker): ?string;
 }

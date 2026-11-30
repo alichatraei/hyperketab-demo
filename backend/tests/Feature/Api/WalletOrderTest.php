@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Entitlement;
 use App\Models\Order;
+use Illuminate\Support\Facades\Http;
 
 class WalletOrderTest extends ApiTestCase
 {
@@ -97,5 +98,34 @@ class WalletOrderTest extends ApiTestCase
         $this->assertSame(350000, $this->wallet()->balance($customer->wp_user_id));
         $this->assertSame(4, $book->formats()->first()->stock);
         $this->assertSame(0, Entitlement::count()); // print only
+    }
+
+    public function test_a_print_order_paid_after_the_stock_ran_out_is_paid_and_flagged(): void
+    {
+        Http::fake([
+            'gateway.zibal.ir/v1/request' => Http::response(['result' => 100, 'trackId' => 4242]),
+            'gateway.zibal.ir/v1/verify' => Http::response(['result' => 100, 'amount' => 1600000, 'refNumber' => 'R-1']),
+        ]);
+        $book = $this->book(['print' => [100000, null, ['stock' => 1]]]);
+        $address = ['receiver' => 'کیان', 'phone' => '09121234567', 'province' => 'فارس', 'city' => 'شیراز', 'line' => 'خیابان زند', 'postal' => '7134567890'];
+        $order = ['items' => [['book_id' => $book->id, 'format' => 'print']], 'ship' => 'post', 'address' => $address];
+
+        // A goes to the bank with the last copy…
+        $this->signIn($this->customer('09121111111'));
+        $number = $this->postJson('/api/v1/orders', $order + ['pay' => 'gateway'])->assertCreated()->json('orderId');
+        // …meanwhile B buys it from the wallet
+        $b = $this->signIn($this->customer('09122222222'));
+        $this->walletRow($b->wp_user_id, 'credit', 500000);
+        $this->postJson('/api/v1/orders', $order + ['pay' => 'wallet'])->assertCreated()->assertJsonPath('order.status', 'processing');
+        $this->assertSame(0, $book->formats()->first()->stock);
+
+        // A's payment still counts: paid, stock never below zero, flagged for the admin
+        $this->get('/payments/zibal/callback?trackId=4242&success=1')->assertRedirectContains('ok=1');
+        $paid = Order::where('number', $number)->first();
+        $this->assertNotNull($paid->paid_at);
+        $this->assertSame('processing', $paid->status);
+        $this->assertTrue($paid->stock_short);
+        $this->assertSame(0, $book->formats()->first()->stock);
+        $this->assertFalse(Order::where('number', '!=', $number)->first()->stock_short);
     }
 }

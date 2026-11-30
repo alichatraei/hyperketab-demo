@@ -81,6 +81,25 @@ class TeraWalletDbTest extends TestCase
         $this->wallet->debit($u, 1, 'خرید');
     }
 
+    public function test_find_by_marker_matches_live_rows_of_that_user_only(): void
+    {
+        $u = $this->wpUser();
+        $other = $this->wpUser();
+        $this->walletRow($u, 'credit', 1000);
+        $id = $this->wallet->credit($u, 500, 'افزایش موجودی [HK-PAY-12]', 'topup');
+        $this->wallet->credit($other, 500, 'افزایش موجودی [HK-PAY-13]', 'topup');
+        $this->wp()->table('wp_woo_wallet_transactions')->insert([
+            'blog_id' => 1, 'user_id' => $u, 'type' => 'credit', 'amount' => 1, 'currency' => 'IRT',
+            'details' => 'reversed [HK-PAY-99]', 'deleted' => 1, 'date' => now()->format('Y-m-d H:i:s'), 'created_by' => 1,
+        ]);
+
+        $this->assertSame($id, $this->wallet->findByMarker($u, '[HK-PAY-12]'));
+        $this->assertNull($this->wallet->findByMarker($u, '[HK-PAY-1]'));    // no prefix matches
+        $this->assertNull($this->wallet->findByMarker($u, '[HK-PAY-13]'));   // someone else's
+        $this->assertNull($this->wallet->findByMarker($u, '[HK-PAY-99]'));   // deleted in TeraWallet
+        $this->assertNull($this->wallet->findByMarker($u, '%'));              // LIKE wildcards are literal
+    }
+
     public function test_transactions_newest_first(): void
     {
         $u = $this->wpUser();

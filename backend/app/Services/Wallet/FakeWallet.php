@@ -45,6 +45,17 @@ class FakeWallet implements WalletGateway
         return $this->add($wpUserId, 'debit', $amount, $note);
     }
 
+    public function findByMarker(int $wpUserId, string $marker): ?string
+    {
+        foreach (array_reverse($this->rows($wpUserId)) as $r) {
+            if (str_contains((string) $r['note'], $marker)) {
+                return (string) $r['id'];
+            }
+        }
+
+        return null;
+    }
+
     private function add(int $wpUserId, string $type, int $amount, string $note): string
     {
         $rows = $this->rows($wpUserId);

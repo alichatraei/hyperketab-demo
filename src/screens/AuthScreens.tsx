@@ -103,7 +103,12 @@ export function LoginScreen({ navigation, route }: ScreenProps<'Login'>) {
               <Pressable accessibilityRole="link" onPress={() => navigation.navigate('Forgot')} hitSlop={8}><T w="medium" size={13} color={colors.red}>فراموشی رمز عبور</T></Pressable>
             </View>
             <Button title="ورود" loading={busy} onPress={login} />
-            <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>حساب ندارید؟ <T w="bold" size={13} color={colors.red} accessibilityRole="link" onPress={() => navigation.navigate('Register')}>ثبت‌نام با ایمیل</T></T>
+            {API.mock ? (
+              <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>حساب ندارید؟ <T w="bold" size={13} color={colors.red} accessibilityRole="link" onPress={() => navigation.navigate('Register')}>ثبت‌نام با ایمیل</T></T>
+            ) : (
+              // live: new accounts are made by mobile number (verified by SMS); email is for existing site accounts
+              <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>حساب ندارید؟ با شماره موبایل وارد شوید؛ حساب شما خودکار ساخته می‌شود.</T>
+            )}
           </View>
         )}
         <Button variant="outline" title="ادامه بدون ورود" onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Tabs'))} />

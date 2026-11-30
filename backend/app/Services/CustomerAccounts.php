@@ -29,9 +29,18 @@ class CustomerAccounts
     /**
      * A new bearer token. With a device id the token is named after it, so removing the device in
      * «دستگاه‌های فعال» also signs that device out.
+     *
+     * Remembers a fingerprint of the website password (see RevokeOnPasswordChange). When it differs from the one
+     * remembered at the previous sign-in, the password was changed since: the older tokens are deleted first.
      */
     public function token(Customer $customer, ?string $deviceId = null, ?string $deviceName = null, ?string $platform = null): string
     {
+        $fingerprint = $this->users->passwordFingerprint((int) $customer->wp_user_id);
+        if ($fingerprint !== null && $customer->wp_pass_fingerprint !== null && ! hash_equals($customer->wp_pass_fingerprint, $fingerprint)) {
+            $customer->tokens()->delete();
+        }
+        $customer->forceFill(['wp_pass_fingerprint' => $fingerprint])->save();
+
         if ($deviceId) {
             $this->touchDevice($customer, $deviceId, $deviceName, $platform);
         }

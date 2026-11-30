@@ -269,7 +269,13 @@ export const reviewsFor = (bookId: string): Review[] => {
 };
 
 /* ---------- coupons (mock; real: WooCommerce coupons via /cart/coupon) ---------- */
-export type Coupon = { code: string; title: string; percent?: number; amount?: number; max?: number; min?: number; format?: FormatKey; expires: number };
+export type Coupon = {
+  code: string; title: string; percent?: number; amount?: number; max?: number; min?: number; format?: FormatKey; expires: number;
+  /** WooCommerce maximum_amount: not valid on carts above this */
+  maxSpend?: number;
+  /** WooCommerce exclude_sale_items: discounted (struck-through) lines don't count */
+  excludeSale?: boolean;
+};
 export const COUPONS: Coupon[] = [
   { code: 'HYPER10', title: '۱۰٪ تخفیف همه کتاب‌ها', percent: 10, max: 50000, expires: NOW + 30 * DAY },
   { code: 'AUDIO20', title: '۲۰٪ تخفیف کتاب‌های صوتی', percent: 20, format: 'audio', expires: NOW + 14 * DAY },

@@ -4,7 +4,6 @@ namespace App\Services\Wallet;
 
 use App\Contracts\WalletGateway;
 use App\Exceptions\InsufficientBalance;
-use App\Models\Customer;
 use App\Services\WordPress\UserDirectory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Carbon;
@@ -16,7 +15,8 @@ use RuntimeException;
  *   GET  wp-json/wc/v3/wallet/balance?email=      → {"balance": "…", "currency": "IRT"} or a bare number
  *   GET  wp-json/wc/v3/wallet?email=&per_page=    → transactions
  *   POST wp-json/wc/v3/wallet {email,type,amount,note} → {"response":"success","id":…}
- * Users are addressed by e-mail (phone-only app signups have their placeholder e-mail on the site).
+ * Users are addressed by their current website e-mail, read by WordPress ID (phone-only app signups have their
+ * placeholder e-mail on the site).
  */
 class TeraWalletApi implements WalletGateway
 {
@@ -37,9 +37,13 @@ class TeraWalletApi implements WalletGateway
             : $req->withBasicAuth($key, $secret);
     }
 
+    /**
+     * The user's current e-mail on the website, looked up by WordPress ID on every call: TeraWallet's API addresses
+     * wallets by e-mail, and the copy the app cached at sign-in may be stale (changed on the site, or reused).
+     */
     private function email(int $wpUserId): string
     {
-        $email = Customer::where('wp_user_id', $wpUserId)->value('email') ?: $this->users->find($wpUserId)['email'] ?? null;
+        $email = $this->users->find($wpUserId)['email'] ?? null;
         if (! $email) {
             throw new RuntimeException("No e-mail for WordPress user {$wpUserId}; TeraWallet API needs one.");
         }
@@ -91,6 +95,18 @@ class TeraWalletApi implements WalletGateway
         }
 
         return $this->record($wpUserId, 'debit', $amount, $note);
+    }
+
+    /** Searched in the user's last 100 transactions (the API has no note search). */
+    public function findByMarker(int $wpUserId, string $marker): ?string
+    {
+        foreach ($this->transactions($wpUserId, 100) as $t) {
+            if ($t['id'] !== '' && str_contains($t['note'], $marker)) {
+                return $t['id'];
+            }
+        }
+
+        return null;
     }
 
     private function record(int $wpUserId, string $type, int $amount, string $note): string

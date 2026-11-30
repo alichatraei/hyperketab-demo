@@ -86,13 +86,14 @@ class AuthTest extends ApiTestCase
     {
         $code = $this->requestCode('09121234567');
         $wrong = $code === '11111' ? '22222' : '11111';
-        for ($i = 1; $i < 5; $i++) {
+        for ($i = 1; $i < 3; $i++) {
             $this->postJson('/api/v1/auth/verify', ['phone' => '09121234567', 'code' => $wrong])->assertStatus(422);
         }
         $this->postJson('/api/v1/auth/verify', ['phone' => '09121234567', 'code' => $wrong])
             ->assertStatus(429)->assertJson(['message' => 'تعداد تلاش‌های ناموفق زیاد بود. دوباره کد بگیرید.']);
         // even the right code no longer works
-        $this->postJson('/api/v1/auth/verify', ['phone' => '09121234567', 'code' => $code])->assertStatus(422);
+        $this->postJson('/api/v1/auth/verify', ['phone' => '09121234567', 'code' => $code])
+            ->assertStatus(429)->assertJson(['message' => 'تعداد تلاش‌های ناموفق زیاد بود. دوباره کد بگیرید.']);
         $this->assertSame(0, Customer::count());
     }
 
@@ -123,8 +124,20 @@ class AuthTest extends ApiTestCase
         $this->assertSame('لپ‌تاپ · Chrome', Device::where('device_id', 'web-1')->value('name')); // header is URL-encoded by the app
     }
 
+    public function test_email_signup_is_off_by_default(): void
+    {
+        $this->postJson('/api/v1/auth/register', ['name' => 'مینا', 'email' => 'mina@example.com', 'password' => 'abcdef1'])
+            ->assertForbidden()->assertJson(['message' => 'ثبت‌نام در اپ با شماره موبایل انجام می‌شود.', 'code' => 'email_signup_disabled']);
+        $this->assertSame(0, $this->wp()->table('wp_users')->count());
+    }
+
     public function test_register_creates_a_website_account_once(): void
     {
+        config(['hyperketab.auth.email_signup' => true]);
+        // the placeholder domain of phone-only accounts can never be claimed
+        $this->postJson('/api/v1/auth/register', ['name' => 'مینا', 'email' => '09121234567@App.Hyperketab.com', 'password' => 'abcdef1'])
+            ->assertStatus(422);
+
         $this->postJson('/api/v1/auth/register', ['name' => 'مینا', 'email' => 'mina@example.com', 'password' => 'abcdef1'])
             ->assertCreated()->assertJsonPath('isNew', true)->assertJsonPath('user.email', 'mina@example.com');
         $user = $this->wp()->table('wp_users')->where('user_email', 'mina@example.com')->first();
@@ -161,9 +174,19 @@ class AuthTest extends ApiTestCase
 
     public function test_profile_update_is_mirrored_to_the_website(): void
     {
-        $customer = $this->signIn($this->customer());
+        $customer = $this->signIn($this->customer(email: 'kian@example.com'));
+        // the e-mail is the website login: never changed from the app
         $this->patchJson('/api/v1/me', ['name' => 'کیان تازه', 'email' => 'new@example.com'])
-            ->assertOk()->assertJson(['name' => 'کیان تازه', 'email' => 'new@example.com']);
-        $this->assertSame('new@example.com', $this->wp()->table('wp_users')->where('ID', $customer->wp_user_id)->value('user_email'));
+            ->assertStatus(422)->assertJsonPath('code', 'email_change_on_website');
+        $this->patchJson('/api/v1/me', ['email' => '09121234567@app.hyperketab.com'])->assertStatus(422);
+        $this->assertSame('kian@example.com', $this->wp()->table('wp_users')->where('ID', $customer->wp_user_id)->value('user_email'));
+        $this->assertSame('کیان رضایی', $customer->fresh()->name);
+
+        // the name changes; sending back the same e-mail (or none) is fine
+        $this->patchJson('/api/v1/me', ['name' => 'کیان تازه', 'email' => 'Kian@Example.com'])
+            ->assertOk()->assertJson(['name' => 'کیان تازه', 'email' => 'kian@example.com']);
+        $this->patchJson('/api/v1/me', ['name' => 'کیان تازه‌تر', 'email' => null])->assertOk();
+        $this->assertSame('کیان تازه‌تر', $this->usermeta($customer->wp_user_id, 'first_name'));
+        $this->assertSame('kian@example.com', $this->wp()->table('wp_users')->where('ID', $customer->wp_user_id)->value('user_email'));
     }
 }

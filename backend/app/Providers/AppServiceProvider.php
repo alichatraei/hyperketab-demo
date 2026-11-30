@@ -7,6 +7,7 @@ use App\Services\Wallet\FakeWallet;
 use App\Services\Wallet\TeraWalletApi;
 use App\Services\Wallet\TeraWalletDb;
 use App\Support\Phone;
+use App\Support\ProductionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -35,6 +36,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // production refuses sandbox/development settings unless HK_ALLOW_SANDBOX=true (see ProductionGuard)
+        ProductionGuard::check($this->app);
+
         // app API throttling (see routes/api.php)
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by('api:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
         RateLimiter::for('auth', fn (Request $r) => [

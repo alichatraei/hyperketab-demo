@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament\Concerns;
 
+use App\Support\ProductionGuard;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -9,11 +10,13 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /**
@@ -38,6 +41,10 @@ trait ConfiguresHyperKetabPanel
             ])
             ->font('Vazirmatn', url: fn (): string => asset('fonts/vazirmatn/vazirmatn.css'), provider: LocalFontProvider::class)
             ->sidebarCollapsibleOnDesktop()
+            // HK_ALLOW_SANDBOX=true in production: a red banner on every panel page, login included
+            ->renderHook(PanelsRenderHook::BODY_START, fn (): HtmlString => new HtmlString(ProductionGuard::sandboxActive()
+                ? '<div role="alert" style="position:sticky;top:0;z-index:60;background:#dc2626;color:#fff;text-align:center;padding:.5rem 1rem;font-weight:700">'.e(ProductionGuard::BANNER).'</div>'
+                : ''))
             ->unsavedChangesAlerts()
             ->middleware([
                 EncryptCookies::class,

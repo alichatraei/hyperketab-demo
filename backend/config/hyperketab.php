@@ -9,8 +9,12 @@ return [
         'url' => env('WP_URL', 'https://hyperketab.com'),
         'connection' => env('WP_DB_CONNECTION', 'wordpress'),   // see config/database.php
         'prefix' => env('WP_TABLE_PREFIX', 'wp_'),
-        // usermeta keys that may hold a customer's mobile number on this site
-        'phone_meta_keys' => ['billing_phone', 'dina_user_mobile', 'phone_number', '_billing_phone', 'digits_phone_no'],
+        // usermeta keys written by the site's SMS-login plugins after the number was verified by a code. Only these
+        // link an OTP sign-in to an existing website account.
+        'verified_phone_meta_keys' => ['dina_user_mobile', 'digits_phone_no'],
+        // other keys that may hold a mobile number (typed by the customer, never verified): only shown/prefilled,
+        // never used to pick the account an OTP sign-in lands in
+        'phone_meta_keys' => ['billing_phone', 'phone_number', '_billing_phone'],
         'timezone' => env('WP_TIMEZONE', 'Asia/Tehran'),         // WordPress "current_time('mysql')" zone
         // phone-only app signups get this placeholder e-mail on the website ({phone}@domain)
         'placeholder_email_domain' => env('WP_PLACEHOLDER_EMAIL_DOMAIN', 'app.hyperketab.com'),
@@ -54,11 +58,26 @@ return [
     ],
 
     'otp' => [
-        'ttl' => 120,          // seconds
-        'max_attempts' => 5,
-        'length' => 5,
-        'resend_after' => 60,  // seconds before a new code may be requested
+        'ttl' => 120,               // seconds
+        'max_attempts' => 3,        // wrong guesses per code
+        'length' => 5,              // the app's code screen has 5 boxes
+        'resend_after' => 60,       // seconds before a new code may be requested
+        'max_codes_per_day' => 8,   // codes per phone in 24 hours
+        'lock_failures' => 15,      // wrong guesses per phone in 24 hours that lock it…
+        'lock_hours' => 24,         // …for this long
     ],
+
+    'auth' => [
+        // POST /auth/register (e-mail + password signup). Off: the e-mail is not verified, so new app accounts
+        // sign up with a mobile number (OTP). Existing website users can still sign in with e-mail + password.
+        'email_signup' => (bool) env('HK_EMAIL_SIGNUP', false),
+        // how often (seconds) an app session is compared with the website password (changed → signed out)
+        'password_check_every' => 600,
+    ],
+
+    // Production refuses to boot with sandbox / development settings (APP_DEBUG, WC_FAKE, fake wallet, SMS log,
+    // Zibal sandbox merchant) unless this is true — only for a first test on the host; the panels show a red banner.
+    'allow_sandbox' => (bool) env('HK_ALLOW_SANDBOX', false),
 
     'reader' => [
         'max_devices' => 3,

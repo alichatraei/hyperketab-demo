@@ -84,16 +84,20 @@ class WooCommerceClientTest extends TestCase
         $this->assertSame(0, $this->wp()->table('wp_users')->count());
     }
 
-    public function test_find_by_phone_searches_every_meta_key_and_spelling(): void
+    public function test_find_by_phone_searches_the_verified_keys_in_every_spelling(): void
     {
-        $a = $this->wpUser(['user_email' => 'a@example.com'], ['_billing_phone' => '+98 9121112233']);
-        $b = $this->wpUser(['user_email' => 'b@example.com'], ['phone_number' => '۰۹۱۲۴۴۴۵۵۶۶']);
+        $a = $this->wpUser(['user_email' => 'a@example.com'], ['digits_phone_no' => '+98 9121112233']);
+        $b = $this->wpUser(['user_email' => 'b@example.com'], ['dina_user_mobile' => '۰۹۱۲۴۴۴۵۵۶۶']);
+        // typed by the customer, never verified: shown, but never used to find the account
+        $c = $this->wpUser(['user_email' => 'c@example.com'], ['billing_phone' => '09127778899', '_billing_phone' => '09127778899', 'phone_number' => '09127778899']);
         $dir = app(UserDirectory::class);
 
         $this->assertSame($a, $dir->findByPhone('09121112233')['id']);
         $this->assertSame($b, $dir->findByPhone('+989124445566')['id']);
         $this->assertSame('09124445566', $dir->findByPhone('9124445566')['phone']);
         $this->assertNull($dir->findByPhone('09120000000'));
+        $this->assertNull($dir->findByPhone('09127778899'));
+        $this->assertSame('09127778899', $dir->find($c)['phone']);
         $this->assertSame($a, $dir->findByEmail('A@Example.com')['id']);
     }
 }

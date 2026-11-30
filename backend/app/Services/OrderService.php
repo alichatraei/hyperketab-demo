@@ -15,7 +15,9 @@ use App\Services\Payments\Zibal;
 use App\Services\WooCommerce\Client as WooCommerce;
 use App\Services\WordPress\CouponUsage;
 use App\Support\Digits;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -47,53 +49,46 @@ class OrderService
      */
     public function create(Customer $customer, array $items, ?string $coupon, ?string $shipMethod, ?array $address, string $pay, ?int $expectedTotal = null, ?string $returnTo = null): array
     {
-        $totals = $this->quote($customer, $items, $coupon, $shipMethod, $address);
-        if ($expectedTotal !== null && $expectedTotal !== $totals['total']) {
-            throw new ApiException('مبلغ سفارش تغییر کرده است. سبد خرید را دوباره بررسی کنید.', 409, ['total' => $totals['total']]);
-        }
-
-        if ($pay === 'wallet' && $totals['total'] > 0) {
-            $balance = $this->wallet->balance($customer->wp_user_id);
-            if ($balance < $totals['total']) {
-                throw new InsufficientBalance($balance, $totals['total']);
+        // check the coupon's limits and create the (pending, so counted) order under one lock per code: two
+        // checkouts with the same code cannot both pass a "used 0 of 1" check
+        $order = $this->withCouponLock($coupon, function () use ($customer, $items, $coupon, $shipMethod, $address, $pay, $expectedTotal) {
+            $totals = $this->quote($customer, $items, $coupon, $shipMethod, $address);
+            if ($expectedTotal !== null && $expectedTotal !== $totals['total']) {
+                throw new ApiException('مبلغ سفارش تغییر کرده است. سبد خرید را دوباره بررسی کنید.', 409, ['total' => $totals['total']]);
             }
-        }
 
-        $order = Order::create([
-            'number' => $this->newNumber(),
-            'customer_id' => $customer->id,
-            'status' => 'pending',
-            'items' => $totals['lines'],
-            'subtotal' => $totals['subtotal'],
-            'discount' => $totals['discount'],
-            'coupon' => $totals['coupon'],
-            'coupon_off' => $totals['coupon_off'],
-            'packaging' => $totals['packaging'],
-            'shipping' => $totals['shipping'],
-            'total' => $totals['total'],
-            'free_shipping' => $totals['free_shipping'],
-            'pay_method' => $pay,
-            'ship_method' => $totals['ship_method'],
-            'address' => $totals['print_count'] > 0 ? $address : null,
-        ]);
+            if ($pay === 'wallet' && $totals['total'] > 0) {
+                $balance = $this->wallet->balance($customer->wp_user_id);
+                if ($balance < $totals['total']) {
+                    throw new InsufficientBalance($balance, $totals['total']);
+                }
+            }
 
-        if ($totals['total'] === 0) {
+            return Order::create([
+                'number' => $this->newNumber(),
+                'customer_id' => $customer->id,
+                'status' => 'pending',
+                'items' => $totals['lines'],
+                'subtotal' => $totals['subtotal'],
+                'discount' => $totals['discount'],
+                'coupon' => $totals['coupon'],
+                'coupon_off' => $totals['coupon_off'],
+                'packaging' => $totals['packaging'],
+                'shipping' => $totals['shipping'],
+                'total' => $totals['total'],
+                'free_shipping' => $totals['free_shipping'],
+                'pay_method' => $pay,
+                'ship_method' => $totals['ship_method'],
+                'address' => $totals['print_count'] > 0 ? $address : null,
+            ]);
+        });
+
+        if ((int) $order->total === 0) {
             return ['order' => $this->markPaid($order), 'paymentUrl' => null];
         }
 
         if ($pay === 'wallet') {
-            try {
-                $txn = $this->wallet->debit($customer->wp_user_id, $order->total, "پرداخت سفارش {$order->number} (اپ هایپر کتاب)");
-            } catch (Throwable $e) {
-                $order->update(['status' => 'failed']);
-                throw $e;
-            }
-            Payment::create([
-                'customer_id' => $customer->id, 'kind' => 'order', 'order_id' => $order->id, 'amount' => $order->total,
-                'gateway' => 'wallet', 'ref_number' => $txn, 'status' => 'paid', 'verified_at' => now(),
-            ]);
-
-            return ['order' => $this->markPaid($order), 'paymentUrl' => null];
+            return ['order' => $this->payFromWallet($customer, $order), 'paymentUrl' => null];
         }
 
         $payment = Payment::create(['customer_id' => $customer->id, 'kind' => 'order', 'order_id' => $order->id, 'amount' => $order->total, 'gateway' => 'zibal', 'status' => 'pending', 'return_to' => $returnTo]);
@@ -108,6 +103,117 @@ class OrderService
         $payment->update(['track_id' => $trackId]);
 
         return ['order' => $order, 'paymentUrl' => $this->zibal->startUrl($trackId)];
+    }
+
+    /** The marker in an order's wallet debit note. */
+    public static function walletMarker(Order $order): string
+    {
+        return '[HK-ORD-'.$order->number.']';
+    }
+
+    /**
+     * Pays a (pending) order from TeraWallet. The payment row exists before the debit and the debit note carries
+     * the order's marker: if the debit fails with anything but InsufficientBalance (timeout, bad answer), the wallet
+     * is searched for the marker — found → the money was taken, the order is paid; not found → the order failed and
+     * no money was taken (the payment stays pending, so hk:reconcile-payments looks once more for a late debit).
+     */
+    private function payFromWallet(Customer $customer, Order $order): Order
+    {
+        $payment = Payment::create([
+            'customer_id' => $customer->id, 'kind' => 'order', 'order_id' => $order->id, 'amount' => $order->total,
+            'gateway' => 'wallet', 'status' => 'pending',
+        ]);
+        $wpUserId = (int) $customer->wp_user_id;
+        $marker = self::walletMarker($order);
+
+        try {
+            $txn = $this->wallet->debit($wpUserId, (int) $order->total, "پرداخت سفارش {$order->number} (اپ هایپر کتاب) {$marker}");
+        } catch (InsufficientBalance $e) {
+            $payment->update(['status' => 'failed', 'payload' => ['error' => 'insufficient_balance']]);
+            $order->update(['status' => 'failed']);
+            throw $e;
+        } catch (Throwable $e) {
+            Log::warning('Wallet debit failed; looking for it in the wallet', ['order' => $order->number, 'error' => $e->getMessage()]);
+            try {
+                $txn = $this->wallet->findByMarker($wpUserId, $marker);
+            } catch (Throwable $e2) {
+                // unknown outcome: leave order + payment pending, hk:reconcile-payments settles them
+                Log::error('Wallet unreachable after a failed debit; left for hk:reconcile-payments', ['order' => $order->number, 'error' => $e2->getMessage()]);
+                $payment->update(['payload' => ['error' => $e->getMessage()]]);
+                throw new ApiException(
+                    'نتیجه پرداخت سفارش '.$order->number.' هنوز مشخص نیست. چند دقیقه دیگر وضعیت آن را در «سفارش‌ها» ببینید.',
+                    502,
+                    ['code' => 'payment_pending', 'orderId' => $order->number],
+                );
+            }
+            if ($txn === null) {
+                $payment->update(['payload' => ['error' => $e->getMessage()]]);
+                $order->update(['status' => 'failed']);
+                throw new ApiException('پرداخت از کیف پول انجام نشد. چند لحظه بعد دوباره تلاش کنید.', 502);
+            }
+            Log::info('Wallet debit had gone through', ['order' => $order->number, 'txn' => $txn]);
+        }
+
+        return $this->settleWalletPayment($payment, (string) $txn);
+    }
+
+    /** The wallet debit of $payment's order is in TeraWallet (transaction $txn): fulfil the order, then mark the payment paid. */
+    public function settleWalletPayment(Payment $payment, string $txn): Order
+    {
+        $order = $this->markPaid($payment->order);
+        $payment->update(['status' => 'paid', 'ref_number' => $txn, 'wallet_txn' => $txn, 'verified_at' => now()]);
+
+        return $order;
+    }
+
+    /**
+     * hk:reconcile-payments: a wallet payment still pending (the request died, or the debit failed with an unclear
+     * outcome) is settled by its marker. Returns the payment's new status. Wallet errors are thrown (retried next run).
+     */
+    public function resolveWalletPayment(Payment $payment): string
+    {
+        $p = Payment::with(['order', 'customer'])->find($payment->id);
+        if (! $p || $p->gateway !== 'wallet' || $p->status !== 'pending') {
+            return (string) $p?->status;
+        }
+        if (! $p->order) {
+            $p->update(['status' => 'failed']);
+
+            return 'failed';
+        }
+        $txn = $this->wallet->findByMarker((int) $p->customer->wp_user_id, self::walletMarker($p->order));
+        if ($txn !== null) {
+            $this->settleWalletPayment($p, $txn);
+
+            return 'paid';
+        }
+        $p->update(['status' => 'failed']);
+        if ($p->order->status === 'pending') {
+            $p->order->update(['status' => 'failed']);
+        }
+
+        return 'failed';
+    }
+
+    /**
+     * Runs $create while holding the coupon's lock (Cache::lock "coupon:{CODE}") — no lock without a coupon.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $create
+     * @return T
+     */
+    private function withCouponLock(?string $coupon, callable $create): mixed
+    {
+        $code = $coupon !== null ? CouponService::normalize($coupon) : '';
+        if ($code === '') {
+            return $create();
+        }
+        try {
+            return Cache::lock('coupon:'.$code, 10)->block(10, $create);
+        } catch (LockTimeoutException) {
+            throw new ApiException('سفارش‌های زیادی با این کد تخفیف در حال ثبت است. چند لحظه بعد دوباره تلاش کنید.', 429);
+        }
     }
 
     /**
@@ -128,7 +234,9 @@ class OrderService
         $couponOff = 0;
         if ($coupon !== null && trim($coupon) !== '') {
             $c = $this->coupons->find($coupon, $customer);
-            $couponOff = $this->coupons->discount($c, $lines->map(fn ($l) => ['format' => $l['format'], 'amount' => $l['price'] * $l['qty']])->values()->all());
+            $couponOff = $this->coupons->discount($c, $lines->map(fn ($l) => [
+                'format' => $l['format'], 'amount' => $l['price'] * $l['qty'], 'sale' => $l['old_price'] !== null,
+            ])->values()->all());
             $couponCode = $c['code'];
         }
 
@@ -180,15 +288,32 @@ class OrderService
                     ['order_id' => $o->id],
                 );
             }
+            // print stock: locked, never below zero. Sold out since checkout → the order is still paid (the customer
+            // paid), flagged stock_short for the admin (red badge in «سفارش‌ها»).
+            $print = $items->where('format', 'print');
+            $short = false;
+            if ($print->isNotEmpty()) {
+                BookFormat::whereIn('id', $print->pluck('format_id')->filter()->all())->lockForUpdate()->get(['id']);
+            }
             foreach ($items as $it) {
                 Book::whereKey($it['book_id'])->increment('sales', (int) $it['qty']);
-                if ($it['format'] === 'print') {
-                    BookFormat::whereKey($it['format_id'])->whereNotNull('stock')->decrement('stock', (int) $it['qty']);
+                if ($it['format'] !== 'print') {
+                    continue;
+                }
+                $qty = (int) $it['qty'];
+                $taken = BookFormat::whereKey($it['format_id'])->whereNotNull('stock')->where('stock', '>=', $qty)->decrement('stock', $qty);
+                if (! $taken && BookFormat::whereKey($it['format_id'])->whereNotNull('stock')->exists()) {
+                    $short = true;
+                    Log::warning('Paid print order is short of stock', [
+                        'order' => $o->number, 'format_id' => $it['format_id'], 'qty' => $qty,
+                        'stock' => BookFormat::whereKey($it['format_id'])->value('stock'),
+                    ]);
                 }
             }
             $o->update([
-                'status' => $items->contains(fn ($i) => $i['format'] === 'print') ? 'processing' : 'delivered',
+                'status' => $print->isNotEmpty() ? 'processing' : 'delivered',
                 'paid_at' => now(),
+                'stock_short' => $short,
             ]);
 
             return $o;

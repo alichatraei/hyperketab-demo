@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa } from '../theme';
 import { Button, Empty, Field, Icon, Input, s, T, TopBar, useToast } from '../components/ui';
 import { useStore } from '../state/store';
-import { isEmail } from '../api';
+import { api, API, ApiError, isEmail } from '../api';
 import type { ScreenProps } from '../navigation';
 
 export default function EditProfileScreen({ navigation }: ScreenProps<'EditProfile'>) {
@@ -13,6 +13,9 @@ export default function EditProfileScreen({ navigation }: ScreenProps<'EditProfi
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // live: the name is saved to the website account; the email can only be changed on the website
+  const emailLocked = !API.mock;
 
   const errors = useMemo(() => {
     const e: { name?: string; email?: string } = {};
@@ -32,17 +35,28 @@ export default function EditProfileScreen({ navigation }: ScreenProps<'EditProfi
     );
   }
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
-    if (errors.name || errors.email) return;
-    const em = email.trim().toLowerCase();
-    updateUser({ name: name.trim().replace(/\s+/g, ' '), email: em || undefined });
+    if (errors.name || (!emailLocked && errors.email)) return;
+    const nm = name.trim().replace(/\s+/g, ' ');
+    if (emailLocked) {
+      setBusy(true);
+      try {
+        updateUser(await api.updateMe({ name: nm }));
+      } catch (e) {
+        toast(e instanceof ApiError ? e.message : 'ذخیره ممکن نشد. دوباره تلاش کنید.', 'x');
+        return;
+      } finally { setBusy(false); }
+    } else {
+      const em = email.trim().toLowerCase();
+      updateUser({ name: nm, email: em || undefined });
+    }
     toast('اطلاعات حساب ذخیره شد', 'check');
     navigation.goBack();
   };
 
   const initial = name.trim()[0];
-  const dirty = name.trim() !== (user.name ?? '').trim() || email.trim().toLowerCase() !== (user.email ?? '').toLowerCase();
+  const dirty = name.trim() !== (user.name ?? '').trim() || (!emailLocked && email.trim().toLowerCase() !== (user.email ?? '').toLowerCase());
 
   return (
     <SafeAreaView style={s.screen}>
@@ -61,10 +75,19 @@ export default function EditProfileScreen({ navigation }: ScreenProps<'EditProfi
               accessibilityLabel="نام و نام خانوادگی" returnKeyType="next" maxLength={60} />
           </Field>
 
-          <Field label="ایمیل" error={submitted ? errors.email : null} hint="برای دریافت فاکتور و بازیابی رمز عبور">
-            <Input value={email} onChangeText={setEmail} placeholder="name@example.com" ltr keyboardType="email-address" autoCapitalize="none"
-              autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel="ایمیل" returnKeyType="done" onSubmitEditing={save} />
-          </Field>
+          {emailLocked ? (
+            <Field label="ایمیل" hint="ایمیل حساب را در سایت hyperketab.com تغییر دهید؛ اپ از همان حساب استفاده می‌کند.">
+              <Icon name="lock" size={18} color={colors.muted} />
+              <T w="medium" size={15.5} color={colors.text2} style={{ flex: 1, textAlign: 'left', writingDirection: 'ltr' }} accessibilityLabel="ایمیل (غیرقابل ویرایش در اپ)">
+                {user.email || '—'}
+              </T>
+            </Field>
+          ) : (
+            <Field label="ایمیل" error={submitted ? errors.email : null} hint="برای دریافت فاکتور و بازیابی رمز عبور">
+              <Input value={email} onChangeText={setEmail} placeholder="name@example.com" ltr keyboardType="email-address" autoCapitalize="none"
+                autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel="ایمیل" returnKeyType="done" onSubmitEditing={save} />
+            </Field>
+          )}
 
           <Field label="شماره موبایل" hint={user.phone ? 'برای تغییر شماره موبایل با پشتیبانی تماس بگیرید.' : 'شماره موبایل ثبت نشده است.'}>
             <Icon name="lock" size={18} color={colors.muted} />
@@ -73,7 +96,7 @@ export default function EditProfileScreen({ navigation }: ScreenProps<'EditProfi
             </T>
           </Field>
 
-          <Button title="ذخیره تغییرات" icon="check" onPress={save} disabled={!dirty} style={{ marginTop: 6 }} />
+          <Button title="ذخیره تغییرات" icon="check" onPress={save} disabled={!dirty || busy} loading={busy} style={{ marginTop: 6 }} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
