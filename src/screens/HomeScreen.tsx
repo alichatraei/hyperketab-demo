@@ -7,6 +7,7 @@ import { colors, fa, isDark, price } from '../theme';
 import { bestsellers, Book, BOOKS, byId, CATEGORIES, discounted, FormatKey, lowestPrice, newest, sortBooks } from '../data/books';
 import { BookCard, CatIcon, Chip, Cover, HRow, Icon, IconButton, Logo, Progress, s, Section, T } from '../components/ui';
 import { lastOpened, LibItem, useStore } from '../state/store';
+import { API } from '../api';
 
 const FILTERS: { k: 'all' | FormatKey; label: string }[] = [
   { k: 'all', label: 'همه' },
@@ -108,7 +109,7 @@ function ContinueCard({ it, onPress, width }: { it: LibItem; onPress: () => void
 export default function HomeScreen() {
   const nav = useNavigation<any>();
   const { width } = useWindowDimensions();
-  const { library, notifs, favorites, loggedIn, user } = useStore();
+  const { library, notifs, favorites, loggedIn, user, shippingRules } = useStore();
   const [filter, setFilter] = useState<'all' | FormatKey>('all');
   const fit = (list: Book[]) => list.filter((b) => filter === 'all' || b.formats.some((f) => f.key === filter));
   const open = (id: string) => nav.navigate('Book', { id });
@@ -123,11 +124,22 @@ export default function HomeScreen() {
   const continuing = loggedIn ? [reading, lastOpened(library, 'audio')].filter((x): x is LibItem => !!x) : [];
   const audioBooks = sortBooks(BOOKS.filter((b) => b.audioDuration), 'popular').slice(0, 8);
 
+  // free-shipping banner text follows the offers set in the admin panel
+  const amountOffer = shippingRules.offers.find((o) => o.active && o.type === 'amount');
+  const countOffer = shippingRules.offers.find((o) => o.active && o.type === 'count');
+  const shipTitle = amountOffer
+    ? `ارسال رایگان برای\nخریدهای بالای ${fa(Math.round(amountOffer.threshold / 1000))} هزار`
+    : countOffer ? `ارسال رایگان با خرید\n${fa(countOffer.threshold)} کتاب چاپی` : 'ارسال سریع\nکتاب‌های چاپی';
+  // live: no demo coupon / hand-picked ids — the banners use whatever the catalogue has
+  const printBooks = API.mock ? [byId('3'), byId('13'), byId('15')] : sortBooks(BOOKS.filter((b) => b.formats.some((f) => f.key === 'print')), 'popular').slice(0, 3);
+  const sale = discounted();
   const slides: Slide[] = [
-    { key: 'sale', bg: '#1C1917', kicker: 'جشنواره پاییزی', title: 'تا ۴۰٪ تخفیف\nکتاب‌های الکترونیک', cta: 'مشاهده تخفیف‌ها', books: discounted().slice(0, 3), onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: { discount: true, fmt: 'ebook' } }) },
-    { key: 'audio', bg: '#2E2250', kicker: 'کتاب صوتی · کد AUDIO20', title: '۲۰٪ تخفیف همه\nکتاب‌های صوتی', cta: 'دریافت کد', books: [byId('9'), byId('6'), byId('14')], square: true, onPress: () => nav.navigate('Coupons') },
-    { key: 'ship', bg: '#5A2E1B', kicker: 'کتاب چاپی', title: 'ارسال رایگان برای\nخریدهای بالای ۳۰۰ هزار', cta: 'کتاب‌های چاپی', books: [byId('3'), byId('13'), byId('15')], onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: { fmt: 'print' } }) },
-  ];
+    ...(sale.length ? [{ key: 'sale', bg: '#1C1917', kicker: API.mock ? 'جشنواره پاییزی' : 'تخفیف‌ها', title: API.mock ? 'تا ۴۰٪ تخفیف\nکتاب‌های الکترونیک' : 'کتاب‌های\nتخفیف‌دار', cta: 'مشاهده تخفیف‌ها', books: sale.slice(0, 3), onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: API.mock ? { discount: true, fmt: 'ebook' } : { discount: true } }) }] : []),
+    API.mock
+      ? { key: 'audio', bg: '#2E2250', kicker: 'کتاب صوتی · کد AUDIO20', title: '۲۰٪ تخفیف همه\nکتاب‌های صوتی', cta: 'دریافت کد', books: [byId('9'), byId('6'), byId('14')], square: true, onPress: () => nav.navigate('Coupons') }
+      : { key: 'audio', bg: '#2E2250', kicker: 'کتاب صوتی', title: 'با صدای راویان\nحرفه‌ای بشنوید', cta: 'کتاب‌های صوتی', books: audioBooks.slice(0, 3), square: true, onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: { fmt: 'audio' } }) },
+    { key: 'ship', bg: '#5A2E1B', kicker: 'کتاب چاپی', title: shipTitle, cta: 'کتاب‌های چاپی', books: printBooks, onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: { fmt: 'print' } }) },
+  ].filter((x) => x.books.length > 0);
 
   return (
     <SafeAreaView style={s.screen} edges={['top']}>

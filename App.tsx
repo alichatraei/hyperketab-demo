@@ -125,6 +125,8 @@ const linking: LinkingOptions<RootStack> = {
       Search: 'search',
       Orders: 'orders',
       OrderDetail: 'orders/:id',
+      // the backend's Zibal callback returns here: hyperketab://pay/result?ok=1&kind=order&order=HK-…&amount=…&ref=…
+      PayResult: 'pay/result',
       Wallet: 'wallet',
       Install: 'install',
     },

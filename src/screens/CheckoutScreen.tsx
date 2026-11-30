@@ -3,9 +3,12 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa, maskPhone, price } from '../theme';
 import { byId } from '../data/books';
-import { Button, Card, Cover, Empty, Icon, s, T, TopBar, useToast } from '../components/ui';
-import { FREE_SHIPPING, SHIPPING, useStore } from '../state/store';
-import { api, ApiError } from '../api';
+import { Button, Card, Cover, Empty, Icon, Progress, s, T, TopBar, useToast } from '../components/ui';
+import { useStore } from '../state/store';
+import { methodsFor, quoteShipping } from '../data/shipping';
+import { Appear } from '../components/motion';
+import { api, API, ApiError } from '../api';
+import { openPayment } from '../api/pay';
 import type { ScreenProps } from '../navigation';
 
 function Radio({ on, title, sub, right, icon, onPress, disabled }: { on: boolean; title: string; sub: string; right?: string; icon: string; onPress: () => void; disabled?: boolean }) {
@@ -22,19 +25,19 @@ function Radio({ on, title, sub, right, icon, onPress, disabled }: { on: boolean
 
 export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) {
   const toast = useToast();
-  const { totals, cart, addresses, defaultAddress, wallet, loggedIn, placeOrder, coupon } = useStore();
+  const { totals, cart, addresses, defaultAddress, wallet, loggedIn, placeOrder, applyOrder, coupon, shippingRules } = useStore();
   const hasPrint = cart.some((c) => c.format === 'print');
   const address = addresses.find((a) => a.id === defaultAddress) ?? addresses[0];
-  const inTehran = address?.city.trim() === 'تهران';
-  const [shipPick, setShip] = useState<'post' | 'courier'>('post');
-  const ship = inTehran ? shipPick : 'post';
+  const methods = methodsFor(shippingRules, address?.city);
+  const [shipPick, setShip] = useState<string>('post');
+  const ship = methods.some((m) => m.key === shipPick) ? shipPick : methods[0]?.key ?? 'post';
   const [pay, setPay] = useState<'wallet' | 'gateway'>('gateway');
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!loggedIn) navigation.replace('Login', { next: 'Checkout' }); }, [loggedIn, navigation]);
 
-  const freeShip = totals.physical >= FREE_SHIPPING;
-  const shipping = !hasPrint || freeShip ? 0 : SHIPPING[ship];
-  const total = totals.payable + shipping;
+  const quote = quoteShipping(shippingRules, totals.physical, totals.physicalCount, ship, address?.city);
+  const { packaging, shipping, offer } = quote;
+  const total = totals.payable + quote.total;
   const walletShort = wallet < total;
 
   if (!cart.length) {
@@ -51,13 +54,27 @@ export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) 
     if (pay === 'wallet' && walletShort) { toast('موجودی کیف پول کافی نیست', 'wallet'); return; }
     setBusy(true);
     try {
-      const { orderId } = await api.createOrder({ items: cart, coupon, ship: hasPrint ? ship : undefined, addressId: hasPrint ? address?.id : undefined, pay });
+      const r = await api.createOrder({
+        items: cart, coupon, ship: hasPrint ? ship : undefined, address: hasPrint ? address : undefined, pay, expected: { packaging, shipping, total },
+      });
+      if (!API.mock) {
+        if (r.paymentUrl) {
+          // the cart stays until the bank confirms; PayResult clears it
+          toast('در حال انتقال به درگاه پرداخت…', 'card');
+          await openPayment(r.paymentUrl);
+          return;
+        }
+        const o = r.order ? applyOrder(r.order) : null;
+        navigation.reset({ index: 1, routes: [{ name: 'Tabs', params: { screen: 'Library' } }, { name: 'PayResult', params: { ok: true, kind: 'order', orderId: o?.id ?? r.orderId, amount: o?.total ?? total, ref: 'WALLET' } }] });
+        return;
+      }
+      const { orderId } = r;
       if (pay === 'wallet') {
-        const o = placeOrder({ id: orderId, ship, shipping, pay, address });
+        const o = placeOrder({ id: orderId, ship, shipping, packaging, pay, address });
         navigation.reset({ index: 1, routes: [{ name: 'Tabs', params: { screen: 'Library' } }, { name: 'PayResult', params: { ok: true, kind: 'order', orderId: o.id, amount: o.total, ref: 'WALLET' } }] });
       } else {
-        // Real build: Linking.openURL(paymentUrl) → Shaparak → hyperketab://pay/result deep link.
-        navigation.navigate('Gateway', { kind: 'order', amount: total, orderId, payload: { ship, shipping, addressId: address?.id } });
+        // mock build: the labelled gateway simulator
+        navigation.navigate('Gateway', { kind: 'order', amount: total, orderId, payload: { ship, shipping, packaging, addressId: address?.id } });
       }
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'ثبت سفارش ممکن نشد. دوباره تلاش کنید.');
@@ -91,9 +108,34 @@ export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) 
             ) : (
               <Button variant="outline" icon="plus" title="افزودن آدرس تحویل" onPress={() => navigation.navigate('AddressForm')} />
             )}
+            {offer.available ? (
+              <Appear style={{ borderRadius: 18, padding: 16, gap: 10, backgroundColor: offer.unlocked ? colors.okTint : colors.soft }}>
+                <View style={[s.row, { gap: 10, alignItems: 'flex-start' }]}>
+                  <Icon name={offer.unlocked ? 'check' : 'truck'} size={22} color={offer.unlocked ? colors.ok : colors.ink} duo={!offer.unlocked} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T w="bold" size={15} color={offer.unlocked ? colors.ok : colors.ink}>{offer.unlocked ? 'ارسال و بسته‌بندی رایگان شد' : 'پیشنهاد ارسال رایگان'}</T>
+                    <T size={13} color={offer.unlocked ? colors.ok : colors.text2} style={{ lineHeight: 23 }}>{offer.message}</T>
+                  </View>
+                </View>
+                {!offer.unlocked ? (
+                  <>
+                    <View style={s.row}><Progress value={offer.progress} color={colors.ok} /></View>
+                    <Button small variant="dark" icon="bag" title="بازگشت و خرید بیشتر"
+                      onPress={() => navigation.navigate('Tabs', { screen: 'Categories', params: { fmt: 'print' } })} />
+                  </>
+                ) : null}
+              </Appear>
+            ) : null}
             <T w="extrabold" size={16}>روش ارسال</T>
-            <Radio on={ship === 'post'} onPress={() => setShip('post')} icon="truck" title="پست پیشتاز" sub="۲ تا ۴ روز کاری" right={freeShip ? 'رایگان' : `${price(SHIPPING.post)} تومان`} />
-            <Radio on={ship === 'courier'} onPress={() => setShip('courier')} disabled={!inTehran} icon="zap" title="پیک فوری (فقط تهران)" sub={inTehran ? 'تحویل همان روز' : 'برای این آدرس در دسترس نیست'} right={freeShip ? 'رایگان' : `${price(SHIPPING.courier)} تومان`} />          </View>
+            {shippingRules.methods.map((m) => {
+              const allowed = methods.some((x) => x.key === m.key);
+              const q = quoteShipping(shippingRules, totals.physical, totals.physicalCount, m.key, address?.city);
+              return (
+                <Radio key={m.key} on={ship === m.key} onPress={() => setShip(m.key)} disabled={!allowed} icon={m.key === 'courier' ? 'zap' : 'truck'} title={m.title}
+                  sub={allowed ? m.eta : 'برای این آدرس در دسترس نیست'} right={offer.unlocked ? 'رایگان' : allowed ? `${price(q.shipping)} تومان` : undefined} />
+              );
+            })}
+          </View>
         ) : null}
         {cart.some((c) => c.format !== 'print') ? (
           <View style={[s.row, { gap: 8, padding: 10, borderRadius: 12, backgroundColor: colors.ebookTint }]}>
@@ -115,7 +157,8 @@ export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) 
           <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.text2}>مبلغ کتاب‌ها</T><T w="bold">{price(totals.subtotal)} تومان</T></View>
           {totals.discount ? <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.red}>تخفیف</T><T w="bold" color={colors.red}>−{price(totals.discount)} تومان</T></View> : null}
           {totals.couponOff ? <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.red}>کد تخفیف {coupon}</T><T w="bold" color={colors.red}>−{price(totals.couponOff)} تومان</T></View> : null}
-          {hasPrint ? <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.text2}>هزینه ارسال</T><T w="bold">{shipping ? price(shipping) + ' تومان' : 'رایگان'}</T></View> : null}
+          {hasPrint ? <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.text2}>هزینه چاپ و بسته‌بندی ({fa(totals.physicalCount)} کتاب)</T><T w="bold" color={packaging ? colors.ink : colors.ok}>{packaging ? price(packaging) + ' تومان' : 'رایگان'}</T></View> : null}
+          {hasPrint ? <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.text2}>هزینه ارسال</T><T w="bold" color={shipping ? colors.ink : colors.ok}>{shipping ? price(shipping) + ' تومان' : 'رایگان'}</T></View> : null}
           <View style={{ height: 1, backgroundColor: colors.border }} />
           <View style={[s.row, { justifyContent: 'space-between' }]}><T w="bold" size={16}>مبلغ قابل پرداخت</T><T w="bold" size={16}>{price(total)} تومان</T></View>
         </Card>

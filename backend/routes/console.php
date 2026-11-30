@@ -1,0 +1,17 @@
+<?php
+
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+// paid app orders the website did not receive at payment time (WooCommerce unreachable)
+\Illuminate\Support\Facades\Schedule::command('hk:push-woo-orders')->everyTenMinutes()->withoutOverlapping();
+
+// Zibal payments whose callback never arrived or failed half-way: verify again and fulfil once
+\Illuminate\Support\Facades\Schedule::command('hk:reconcile-payments')->everyTenMinutes()->withoutOverlapping();
+
+// drop expired app sign-in tokens
+\Illuminate\Support\Facades\Schedule::command('sanctum:prune-expired --hours=24')->daily();

@@ -1,0 +1,61 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CartController;
+use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\LibraryController;
+use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\ReaderController;
+use App\Http\Controllers\Api\V1\ShippingController;
+use App\Http\Controllers\Api\V1\SupportController;
+use App\Http\Controllers\Api\V1\WalletController;
+use Illuminate\Support\Facades\Route;
+
+// Mobile app API (Hyper Ketab). JSON only; errors are {message} in Persian. Customers authenticate with
+// Sanctum bearer tokens (Authorization: Bearer …) from /auth/verify, /auth/login or /auth/register.
+Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function () {
+    // public
+    Route::get('shipping/rules', [ShippingController::class, 'rules'])->name('shipping.rules');
+    Route::post('shipping/quote', [ShippingController::class, 'quote'])->name('shipping.quote');
+    Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
+    Route::get('catalog', [CatalogController::class, 'index'])->name('catalog');
+    Route::get('books/{id}', [CatalogController::class, 'show'])->whereNumber('id')->name('books.show');
+
+    // auth (throttled)
+    Route::prefix('auth')->name('auth.')->group(function () {
+        Route::post('otp', [AuthController::class, 'otp'])->middleware('throttle:otp')->name('otp');
+        Route::middleware('throttle:auth')->group(function () {
+            Route::post('verify', [AuthController::class, 'verify'])->name('verify');
+            Route::post('login', [AuthController::class, 'login'])->name('login');
+            Route::post('register', [AuthController::class, 'register'])->name('register');
+            Route::post('forgot', [AuthController::class, 'forgot'])->name('forgot');
+        });
+    });
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+        Route::get('me', [MeController::class, 'show'])->name('me');
+        Route::patch('me', [MeController::class, 'update'])->name('me.update');
+
+        Route::get('library', [LibraryController::class, 'index'])->name('library');
+        Route::post('progress/{book}', [LibraryController::class, 'progress'])->whereNumber('book')->name('progress');
+        Route::get('annotations/{book}', [LibraryController::class, 'annotations'])->whereNumber('book')->name('annotations');
+        Route::put('annotations/{book}', [LibraryController::class, 'syncAnnotations'])->whereNumber('book')->name('annotations.sync');
+
+        Route::post('license/{book}', [ReaderController::class, 'licence'])->whereNumber('book')->middleware('throttle:licence')->name('license');
+        Route::get('files/{book}', [ReaderController::class, 'file'])->whereNumber('book')->name('files');
+        Route::get('devices', [ReaderController::class, 'devices'])->name('devices');
+        Route::delete('devices/{id}', [ReaderController::class, 'removeDevice'])->whereNumber('id')->name('devices.destroy');
+
+        Route::post('cart/coupon', [CartController::class, 'coupon'])->middleware('throttle:coupon')->name('cart.coupon');
+        Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::get('orders', [OrderController::class, 'index'])->name('orders');
+        Route::get('orders/{number}', [OrderController::class, 'show'])->name('orders.show');
+
+        Route::get('wallet', [WalletController::class, 'show'])->name('wallet');
+        Route::post('wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');
+
+        Route::post('support/tickets', [SupportController::class, 'store'])->name('support.tickets');
+    });
+});

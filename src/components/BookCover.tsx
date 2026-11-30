@@ -6,6 +6,7 @@ import { Image, Text, TextProps, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { family } from '../theme';
 import { Book, COVER } from '../data/books';
+import { API } from '../api';
 
 const T = ({ style, ...p }: TextProps) => <Text {...p} style={[{ writingDirection: 'rtl' }, style]} />;
 
@@ -111,10 +112,12 @@ export function GeneratedCover({ book, width, square }: { book: Book; width: num
   );
 }
 
-/** Real cover art when we have it (book 1), designed cover otherwise. */
+/** Real cover art when we have it (server URL, or the bundled sample for book 1), designed cover otherwise. */
 export function CoverArt({ book, width, square }: { book: Book; width: number; square?: boolean }) {
-  if (book.id === '1') {
-    return <Image source={COVER} style={{ width, height: square ? width : width * 1.5 }} resizeMode="cover" accessibilityIgnoresInvertColors />;
+  const [failed, setFailed] = React.useState(false);
+  const src = book.cover && !failed ? { uri: book.cover } : API.mock && !book.cover && book.id === '1' ? COVER : null;
+  if (src) {
+    return <Image source={src} onError={() => setFailed(true)} style={{ width, height: square ? width : width * 1.5 }} resizeMode="cover" accessibilityIgnoresInvertColors />;
   }
   return <GeneratedCover book={book} width={width} square={square} />;
 }

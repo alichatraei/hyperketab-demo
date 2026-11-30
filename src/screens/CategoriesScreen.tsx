@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa } from '../theme';
 import { BOOKS, CATEGORIES, FormatKey, lowestPrice, SORTS, SortKey, sortBooks } from '../data/books';
 import { BookCard, Button, CatIcon, Chip, Empty, Icon, IconButton, s, Segmented, Sheet, T } from '../components/ui';
+import { useStore } from '../state/store';
 import type { Tabs } from '../navigation';
 import { Appear } from '../components/motion';
 
@@ -48,13 +49,14 @@ export default function CategoriesScreen() {
   }
 
   const pr = PRICES.find((x) => x.k === priceK)!;
+  const { catalogRev } = useStore(); // live catalogue refreshed → recompute
   const data = useMemo(() => sortBooks(BOOKS.filter((b) => {
     const fk = FMT_KEY[fmt];
     const f = fk ? b.formats.find((x) => x.key === fk) : lowestPrice(b);
     return (cat === 'همه' || b.category === cat) && !!f &&
       (!discount || (fk ? !!f.oldPrice : b.formats.some((x) => x.oldPrice))) &&
       f.price >= pr.min && f.price < pr.max && b.rating >= minRating;
-  }), sort), [cat, fmt, discount, sort, pr, minRating]);
+  }), sort), [cat, fmt, discount, sort, pr, minRating, catalogRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeFilters = Number(priceK !== 'all') + Number(minRating > 0);
 
   const reset = () => { setCat('همه'); setFmt('همه'); setDiscount(false); setPriceK('all'); setMinRating(0); nav.setParams({ cat: undefined, fmt: undefined, discount: undefined, sort: undefined }); };
@@ -103,7 +105,7 @@ export default function CategoriesScreen() {
         }
         renderItem={({ item, index }) => (
           <Appear delay={(index % 8) * 45} style={{ flex: 1, maxWidth: colW }}>
-            <BookCard book={item} onPress={() => nav.navigate('Book', { id: item.id })} />
+            <BookCard book={item} fmt={FMT_KEY[fmt]} onPress={() => nav.navigate('Book', { id: item.id })} />
           </Appear>
         )}
         ListEmptyComponent={<Empty icon="filter" title="کتابی با این فیلترها پیدا نشد" sub="فیلترها را کمتر کنید یا دسته دیگری را ببینید." action="حذف همه فیلترها" onAction={reset} />}

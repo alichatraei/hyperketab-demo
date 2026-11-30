@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa } from '../theme';
 import { Button, Confirm, Group, ListRow, Logo, s, Sheet, T, Toggle, TopBar, useToast } from '../components/ui';
 import { MAX_DEVICES, Settings, useStore } from '../state/store';
+import { API } from '../api';
 import type { ScreenProps } from '../navigation';
 
 const VERSION = '۱٫۰٫۰';
@@ -71,9 +72,11 @@ export default function SettingsScreen({ navigation }: ScreenProps<'Settings'>) 
           </Group>
         </View>
 
-        <Group>
-          <ListRow first danger icon="trash" label="بازنشانی داده‌های نمایشی" sub="سبد، کتابخانه، سفارش‌ها و تنظیمات به حالت اولیه برمی‌گردند" onPress={() => setAskReset(true)} />
-        </Group>
+        {API.mock ? (
+          <Group>
+            <ListRow first danger icon="trash" label="بازنشانی داده‌های نمایشی" sub="سبد، کتابخانه، سفارش‌ها و تنظیمات به حالت اولیه برمی‌گردند" onPress={() => setAskReset(true)} />
+          </Group>
+        ) : null}
       </ScrollView>
 
       <Sheet visible={terms} onClose={() => setTerms(false)} title="قوانین و حریم خصوصی"

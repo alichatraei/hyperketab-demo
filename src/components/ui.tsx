@@ -224,8 +224,9 @@ export function PriceTag({ value, old, big }: { value: number; old?: number; big
   );
 }
 
-export function BookCard({ book, width, onPress }: { book: Book; width?: number; onPress?: () => void }) {
-  const lp = lowestPrice(book);
+/** `fmt`: show that edition's price (e.g. the printed price under the «چاپی» filter) instead of the lowest. */
+export function BookCard({ book, width, onPress, fmt }: { book: Book; width?: number; onPress?: () => void; fmt?: FormatKey }) {
+  const lp = (fmt && book.formats.find((f) => f.key === fmt)) || lowestPrice(book);
   return (
     <PressScale scaleTo={0.955} accessibilityRole="link" accessibilityLabel={`${book.title}، ${book.author}`} onPress={onPress} style={{ width: width ?? '100%', gap: 10 }}>
       <Cover book={book} width="100%" />

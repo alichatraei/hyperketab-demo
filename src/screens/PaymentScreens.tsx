@@ -2,12 +2,13 @@
 // Real build: the order/top-up API returns a Shaparak URL, the app opens it in the system browser
 // (Linking.openURL) and the bank redirects back to hyperketab://pay/result?… which lands on PayResult.
 // Mock build: GatewayScreen is a clearly-labelled simulator — it never asks for card details.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa, price } from '../theme';
 import { Button, Card, Icon, Logo, s, T, TopBar } from '../components/ui';
 import { useStore } from '../state/store';
+import { API } from '../api';
 import type { ScreenProps } from '../navigation';
 
 export function GatewayScreen({ navigation, route }: ScreenProps<'Gateway'>) {
@@ -60,8 +61,20 @@ export function GatewayScreen({ navigation, route }: ScreenProps<'Gateway'>) {
 }
 
 export function PayResultScreen({ navigation, route }: ScreenProps<'PayResult'>) {
-  const { ok, kind, orderId, amount, ref } = route.params;
-  const { orders, wallet } = useStore();
+  // from the app (params as typed) or from the bank via hyperketab://pay/result?ok=1&kind=topup&order=…
+  const p = route.params as ScreenProps<'PayResult'>['route']['params'] & { order?: string };
+  const ok = p.ok === true || String(p.ok) === '1' || String(p.ok) === 'true';
+  const kind = (p.kind as string) === 'topup' || p.kind === 'wallet' ? 'wallet' : 'order';
+  const orderId = p.orderId ?? p.order;
+  const amount = Number(p.amount) || 0;
+  const ref = p.ref;
+  const { orders, wallet, sync, clearCart } = useStore();
+  // live: once per result — the bank confirmed (or not); pull the new balance / library / order
+  useEffect(() => {
+    if (API.mock) return;
+    if (ok && kind === 'order') clearCart();
+    sync();
+  }, [ok, kind, sync, clearCart]);
   const order = orders.find((o) => o.id === orderId);
   const hasDigital = !!order?.items.some((i) => i.format !== 'print');
   const hasPrint = !!order?.items.some((i) => i.format === 'print');

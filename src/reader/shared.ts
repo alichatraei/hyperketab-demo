@@ -1,4 +1,5 @@
 // Shared by ReaderHost.tsx (native WebView) and ReaderHost.web.tsx (PWA iframe).
+import { api, API, ApiError } from '../api';
 
 export type ReaderHostProps = {
   bookId: string;
@@ -19,7 +20,23 @@ export type ReaderMessage =
   | { type: 'hk-reader-buy' }
   | { type: 'hk-reader-ready'; pages: number }
   | { type: 'hk-reader-progress'; page: number; pages: number }
-  | { type: 'hk-reader-error'; message: string };
+  | { type: 'hk-reader-error'; message: string }
+  /** live mode: the reader asks the host for the licence or the encrypted file */
+  | { type: 'hk-reader-need'; what: 'licence' | 'file'; sample?: boolean };
+
+/** The host's reply to `hk-reader-need`. */
+export type ReaderReply = { type: 'hk-licence' | 'hk-file'; payload?: unknown; error?: string };
+
+/** Live mode: fetch what the reader asked for from the API (the user's token stays in the app). */
+export async function answerReaderNeed(bookId: string, sample: boolean, what: unknown): Promise<ReaderReply | null> {
+  if (what !== 'licence' && what !== 'file') return null;
+  const type = what === 'licence' ? 'hk-licence' : 'hk-file';
+  try {
+    return { type, payload: what === 'licence' ? await api.licence(bookId, sample) : await api.bookFile(bookId, sample) };
+  } catch (e) {
+    return { type, error: e instanceof ApiError ? e.message : 'دریافت کتاب از سرور ممکن نشد.' };
+  }
+}
 
 /** Query string understood by public/reader/reader.js */
 export function readerQuery(bookId: string, startPage?: number, sample?: boolean, native?: boolean) {
@@ -27,17 +44,22 @@ export function readerQuery(bookId: string, startPage?: number, sample?: boolean
   if (native) q.push('native=1');
   if (startPage && startPage > 1) q.push(`page=${Math.floor(startPage)}`);
   if (sample) q.push('sample=1');
+  if (!API.mock) q.push('src=host');
   return q.join('&');
 }
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
 /** Routes one reader message to the host callbacks; anything malformed is ignored. */
-export function handleReaderMessage(d: unknown, cb: Pick<ReaderHostProps, 'onClose' | 'onProgress' | 'onBuy' | 'onReady'>) {
+export function handleReaderMessage(
+  d: unknown,
+  cb: Pick<ReaderHostProps, 'onClose' | 'onProgress' | 'onBuy' | 'onReady'> & { onNeed?: (what: unknown) => void },
+) {
   if (!d || typeof d !== 'object') return;
   const m = d as ReaderMessage;
   if (m.type === 'hk-reader-close') cb.onClose();
   else if (m.type === 'hk-reader-buy') cb.onBuy?.();
   else if (m.type === 'hk-reader-ready' || m.type === 'hk-reader-error') cb.onReady?.();
   else if (m.type === 'hk-reader-progress' && isCount(m.page) && isCount(m.pages)) cb.onProgress?.(Math.min(m.page, m.pages), m.pages);
+  else if (m.type === 'hk-reader-need' && !API.mock) cb.onNeed?.(m.what);
 }

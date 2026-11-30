@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa, price } from '../theme';
 import { byId, formatOf } from '../data/books';
 import { Button, Card, Cover, Empty, FormatBadge, Icon, IconButton, Input, Progress, s, T, useToast } from '../components/ui';
-import { CartItem, FREE_SHIPPING, useStore } from '../state/store';
+import { CartItem, useStore } from '../state/store';
+import { offerStatus } from '../data/shipping';
 import { api, ApiError } from '../api';
 import { Appear } from '../components/motion';
 
@@ -40,13 +41,13 @@ function Row({ it }: { it: CartItem }) {
 export default function CartScreen() {
   const nav = useNavigation<any>();
   const toast = useToast();
-  const { cart, totals, coupon, setCoupon, loggedIn } = useStore();
+  const { cart, totals, coupon, setCoupon, loggedIn, shippingRules } = useStore();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const digital = cart.filter((c) => c.format !== 'print');
   const physical = cart.filter((c) => c.format === 'print');
-  const left = Math.max(0, FREE_SHIPPING - totals.physical);
+  const offer = offerStatus(shippingRules, totals.physical, totals.physicalCount);
 
   const apply = async () => {
     setBusy(true); setErr(null);
@@ -90,8 +91,8 @@ export default function CartScreen() {
                   <View><T w="bold">کتاب‌های چاپی</T><T size={11.5} color={colors.text2}>ارسال پستی · ۲ تا ۴ روز کاری</T></View>
                 </View>
                 <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: 12, gap: 8, marginBottom: 12 }}>
-                  <T w="medium" size={13} color={left ? colors.ink : colors.ok}>{left ? `${price(left)} تومان دیگر تا ارسال رایگان` : 'ارسال این سفارش رایگان است'}</T>
-                  <View style={s.row}><Progress value={(totals.physical / FREE_SHIPPING) * 100} color={left ? colors.ink : colors.ok} /></View>
+                  <T w="medium" size={13} color={offer.unlocked ? colors.ok : colors.ink} style={{ lineHeight: 23 }}>{offer.available ? offer.message : 'هزینه چاپ، بسته‌بندی و ارسال در مرحله بعد محاسبه می‌شود.'}</T>
+                  {offer.available ? <View style={s.row}><Progress value={offer.progress} color={offer.unlocked ? colors.ok : colors.ink} /></View> : null}
                 </View>
                 {physical.map((it, i) => <Appear key={it.bookId + it.format} delay={i * 50} from={8}><Row it={it} /></Appear>)}
               </Card>

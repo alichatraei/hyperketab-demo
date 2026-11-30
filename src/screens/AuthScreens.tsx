@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, en, fa } from '../theme';
 import { Button, Field, Icon, Input, InputRef, Logo, s, Segmented, Sheet, T, TopBar, useToast } from '../components/ui';
 import { useStore } from '../state/store';
-import { api, ApiError, isEmail, isPhone, Session } from '../api';
+import { api, API, ApiError, isEmail, isPhone, Session } from '../api';
 import type { RootStack, ScreenProps } from '../navigation';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'خطایی رخ داد. دوباره تلاش کنید.');
@@ -162,7 +162,7 @@ export function OtpScreen({ navigation, route }: ScreenProps<'Otp'>) {
             : <T w="bold" color={colors.red} accessibilityRole="button" onPress={resend}>ارسال دوباره کد</T>}
         </View>
         <Button title="تایید و ورود" loading={busy} disabled={code.length !== 5} onPress={() => verify()} />
-        <T size={11.5} color={colors.muted} style={{ textAlign: 'center' }}>نسخه نمایشی: هر کد ۵ رقمی به جز ۰۰۰۰۰ پذیرفته می‌شود.</T>
+        {API.mock ? <T size={11.5} color={colors.muted} style={{ textAlign: 'center' }}>نسخه نمایشی: هر کد ۵ رقمی به جز ۰۰۰۰۰ پذیرفته می‌شود.</T> : null}
       </View>
     </SafeAreaView>
   );

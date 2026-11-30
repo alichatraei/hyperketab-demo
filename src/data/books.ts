@@ -30,6 +30,8 @@ export type Book = {
   audioMinutes?: number;
   audioDuration?: string;
   chapters?: Chapter[];
+  /** Cover image URL from the server; without it a designed cover is drawn. */
+  cover?: string;
 };
 
 export const COVER = require('../../assets/cover.jpg');
@@ -181,6 +183,22 @@ export const BOOKS: Book[] = [
     ] }),
 ];
 
+/** Fills the derived fields of a book that came from the server. */
+export const finishBook = (x: Omit<Book, 'audioDuration'> & { audioDuration?: string }): Book => ({
+  ...x,
+  audioDuration: x.audioDuration ?? (x.audioMinutes ? dur(x.audioMinutes) : undefined),
+  chapters: x.chapters?.length ? x.chapters : x.audioMinutes ? makeChapters(x.audioMinutes) : undefined,
+});
+
+/**
+ * Replaces the catalogue with the server's (live mode). The array is updated in place so every
+ * `BOOKS` import sees the new list; the store bumps `catalogRev` so screens re-render.
+ */
+export function setCatalog(list: Book[], cats?: { key: string; name: string }[]) {
+  if (list.length) BOOKS.splice(0, BOOKS.length, ...list);
+  if (cats?.length) CATEGORIES.splice(0, CATEGORIES.length, ...cats);
+}
+
 export const byId = (id: string) => BOOKS.find((x) => x.id === id) ?? BOOKS[0];
 export const pick = (...ids: string[]) => ids.map(byId);
 export const hasFormat = (book: Book, k: FormatKey) => book.formats.some((f) => f.key === k);
@@ -188,7 +206,7 @@ export const formatOf = (book: Book, k: FormatKey) => book.formats.find((f) => f
 
 export const FORMAT_LABEL: Record<FormatKey, string> = { ebook: 'الکترونیک', audio: 'صوتی', print: 'چاپی' };
 
-export const CATEGORIES = [
+export const CATEGORIES: { key: string; name: string }[] = [
   { key: 'novel', name: 'رمان' },
   { key: 'psy', name: 'روانشناسی' },
   { key: 'kids', name: 'کودک' },

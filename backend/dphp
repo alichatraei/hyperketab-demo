@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Run php / composer / artisan inside a PHP 8.2 Docker image — no local PHP install needed.
+#   ./dphp php artisan test
+#   ./dphp composer require vendor/package
+# Set HK_PORT=8091 to publish `php artisan serve --host=0.0.0.0` on localhost:8091.
+# Override the image with HK_PHP_IMAGE (needs PHP 8.2+, composer, intl, zip, gd, pdo_mysql, pdo_sqlite).
+set -euo pipefail
+cd "$(dirname "$0")"
+IMG="${HK_PHP_IMAGE:-omidan-php:8.2}"
+mkdir -p "$HOME/.cache/hk-composer"
+TTY=""; [ -t 0 ] && TTY="-t"
+exec docker run --rm -i $TTY -u "$(id -u):$(id -g)" \
+  -e COMPOSER_HOME=/tmp/composer -v "$HOME/.cache/hk-composer:/tmp/composer" \
+  -v "$PWD:/app" -w /app ${HK_PORT:+-p "$HK_PORT:8000"} --entrypoint "$1" "$IMG" "${@:2}"

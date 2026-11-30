@@ -1,9 +1,15 @@
-// App state (mock backend). Everything is persisted on the device with AsyncStorage
-// (localStorage on web) so cart, library, orders, notes and settings survive a restart.
+// App state. Everything is persisted on the device with AsyncStorage (localStorage on web) so cart,
+// library, orders, notes and settings survive a restart.
+// Mock mode (API.mock): a demo account with sample data, all local.
+// Live mode: catalogue, library, wallet (the website's TeraWallet), orders and devices come from the
+// Laravel backend and are refreshed by `sync()`; cart, favourites, addresses and settings stay local.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BOOKS, byId, COUPONS, FormatKey, formatOf } from '../data/books';
-import { ApiUser, couponDiscount, setToken } from '../api';
+import { Book, BOOKS, byId, COUPONS, FormatKey, formatOf, setCatalog } from '../data/books';
+import { api, API, ApiUser, couponDiscount, ServerOrder, setOnUnauthorized, setToken } from '../api';
+import { toBook } from '../api/live';
+import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
 
 export type CartItem = { bookId: string; format: FormatKey; qty: number };
 export type DigitalFormat = 'ebook' | 'audio';
@@ -13,7 +19,7 @@ export type OrderStatus = 'processing' | 'shipped' | 'delivered' | 'cancelled' |
 export type OrderLine = { bookId: string; format: FormatKey; qty: number; price: number };
 export type Order = {
   id: string; at: number; items: OrderLine[]; subtotal: number; discount: number; coupon?: string; couponOff: number;
-  shipping: number; total: number; pay: 'wallet' | 'gateway'; ship?: 'post' | 'courier'; address?: Address; status: OrderStatus; tracking?: string;
+  shipping: number; packaging?: number; total: number; pay: 'wallet' | 'gateway'; ship?: string; address?: Address; status: OrderStatus; tracking?: string;
 };
 export type Txn = { id: string; at: number; amount: number; title: string };
 export type Notif = { id: string; at: number; title: string; body: string; read: boolean; icon: string; to?: { screen: string; params?: any } };
@@ -105,12 +111,44 @@ function seed(): Persisted {
   };
 }
 
-export type PlaceOrderInput = { id: string; ship?: 'post' | 'courier'; shipping: number; pay: 'wallet' | 'gateway'; address?: Address };
+/** Live mode starts empty: no demo account, cart or library. */
+function liveSeed(): Persisted {
+  const d = seed();
+  return { ...d, user: null, cart: [], favorites: [], library: [], orders: [], wallet: 0, txns: [], addresses: [], defaultAddress: null, notifs: [], downloads: [], devices: [], searches: [], invited: 0 };
+}
+const initial = () => (API.mock ? seed() : liveSeed());
 
-type Totals = { items: number; subtotal: number; discount: number; physical: number; couponOff: number; couponError?: string; payable: number };
+const ORDER_STATUS_FROM_SERVER: Record<string, OrderStatus | undefined> = {
+  paid: 'processing', processing: 'processing', shipped: 'shipped', delivered: 'delivered', cancelled: 'cancelled', failed: 'cancelled', returned: 'returned',
+};
+/** Server order → app order (unpaid `pending` orders are not shown). */
+function fromServerOrder(o: ServerOrder): Order | null {
+  const status = ORDER_STATUS_FROM_SERVER[o.status];
+  if (!status) return null;
+  const a = o.address && typeof o.address === 'object' ? o.address : null;
+  return {
+    id: o.id, at: o.at, status, items: o.items.map((i) => ({ bookId: i.bookId, format: i.format, qty: i.qty, price: i.price })),
+    subtotal: o.subtotal, discount: o.discount, coupon: o.coupon ?? undefined, couponOff: o.couponOff, shipping: o.shipping, packaging: o.packaging,
+    total: o.total, pay: o.pay, ship: o.ship ?? undefined, tracking: o.tracking ?? undefined,
+    address: a ? { id: '', title: a.title ?? '', province: a.province ?? '', city: a.city ?? '', line: a.line ?? '', plaque: a.plaque ?? '', unit: a.unit ?? '', postal: a.postal ?? '', receiver: a.receiver ?? '', phone: a.phone ?? '' } : undefined,
+  };
+}
+
+export type PlaceOrderInput = { id: string; ship?: string; shipping: number; packaging?: number; pay: 'wallet' | 'gateway'; address?: Address };
+
+type Totals = { items: number; subtotal: number; discount: number; physical: number; physicalCount: number; couponOff: number; couponError?: string; payable: number };
 
 type Store = Persisted & {
   hydrated: boolean;
+  /** bumps when the live catalogue is replaced — screens reading BOOKS re-render */
+  catalogRev: number;
+  /** live mode: refresh library, wallet, orders and devices from the server */
+  sync: () => Promise<void>;
+  /** live mode: a paid order the server returned (wallet payment) */
+  applyOrder: (o: ServerOrder) => Order | null;
+  clearCart: () => void;
+  /** printing/packaging + shipping rules and free-shipping offers (from the admin panel via the API) */
+  shippingRules: ShippingRules;
   loggedIn: boolean;
   totals: Totals;
   // cart
@@ -151,34 +189,59 @@ type Store = Persisted & {
   returnOrder: (id: string) => void;
 };
 
-const KEY = 'hk-state-v1';
+const KEY = API.mock ? 'hk-state-v1' : 'hk-live-v1';
+const CATALOG_KEY = 'hk-catalog-v1';
 const Ctx = createContext<Store | null>(null);
 
-export const FREE_SHIPPING = 300000;
-export const SHIPPING = { post: 45000, courier: 65000 };
 export const MAX_DEVICES = 3;
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [st, setSt] = useState<Persisted>(seed);
+  const [st, setSt] = useState<Persisted>(initial);
   const [hydrated, setHydrated] = useState(false);
+  const [catalogRev, setCatalogRev] = useState(0);
+  const [shippingRules, setShippingRules] = useState<ShippingRules>(DEFAULT_RULES);
+  useEffect(() => { api.shippingRules().then(setShippingRules).catch(() => {}); }, []);
   const saveT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stRef = useRef(st);
+  useEffect(() => { stRef.current = st; }, [st]);
+
+  // live catalogue: the cached copy first (instant start, works offline), then the server's
+  const loadCatalog = useCallback(async () => {
+    if (API.mock) return;
+    try {
+      const raw = await AsyncStorage.getItem(CATALOG_KEY);
+      if (raw) {
+        const c = JSON.parse(raw) as { books: Book[]; categories: { key: string; name: string }[] };
+        setCatalog(c.books, c.categories);
+      }
+      const fresh = api.catalog().then((c) => {
+        setCatalog(c.books, c.categories);
+        setCatalogRev((n) => n + 1);
+        AsyncStorage.setItem(CATALOG_KEY, JSON.stringify(c)).catch(() => {});
+      });
+      if (!raw) await fresh; // first start: wait for the real catalogue (sample books are not for sale)
+      else fresh.catch(() => {});
+    } catch {}
+  }, []);
 
   // hydrate once
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => {
+    Promise.all([AsyncStorage.getItem(KEY), loadCatalog()])
+      .then(([raw]) => {
         if (!raw) return;
         const saved = JSON.parse(raw) as Persisted;
         if (!saved || saved.v !== 1) return;
-        const base = seed();
+        const base = initial();
         const library = saved.library ?? base.library;
         // never keep a digital edition in the cart that the user already owns
         const cart = (saved.cart ?? []).filter((c) => c.format === 'print' || !library.some((l) => l.bookId === c.bookId && l.format === c.format));
-        setSt({ ...base, ...saved, library, cart, settings: { ...base.settings, ...saved.settings } });
+        // live: a saved coupon must be re-validated by the server (its details aren't cached)
+        const coupon = API.mock ? saved.coupon ?? null : null;
+        setSt({ ...base, ...saved, library, cart, coupon, settings: { ...base.settings, ...saved.settings } });
       })
       .catch(() => {})
       .finally(() => setHydrated(true));
-  }, []);
+  }, [loadCatalog]);
 
   // persist (debounced)
   useEffect(() => {
@@ -188,11 +251,81 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [st, hydrated]);
 
   useEffect(() => { setToken(st.user?.token ?? null); }, [st.user]);
+  useEffect(() => {
+    setOnUnauthorized(() => setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [] })));
+    return () => setOnUnauthorized(null);
+  }, []);
+
+  // live: pull the account's data from the server (on start, sign-in, return to the app, after a payment)
+  const syncing = useRef(false);
+  const sync = useCallback(async () => {
+    if (API.mock || syncing.current) return;
+    syncing.current = true;
+    try {
+      const [lib, wal, ords, devs, me] = await Promise.allSettled([api.library(), api.wallet(), api.orders(), api.devices(), api.me()]);
+      if (lib.status === 'fulfilled') {
+        // owned books missing from the catalogue (e.g. unpublished later) still need to open
+        let added = false;
+        for (const it of lib.value) {
+          if (it.book && !BOOKS.some((b) => b.id === String(it.bookId))) { BOOKS.push(toBook(it.book)); added = true; }
+        }
+        if (added) setCatalogRev((n) => n + 1);
+      }
+      setSt((s) => {
+        if (!s.user) return s;
+        const next: Partial<Persisted> = {};
+        if (lib.status === 'fulfilled') {
+          next.library = lib.value
+            .filter((it: any) => it.format === 'ebook' || it.format === 'audio')
+            .map((it: any): LibItem => {
+              const local = s.library.find((l) => l.bookId === String(it.bookId) && l.format === it.format);
+              const remote: LibItem = { bookId: String(it.bookId), format: it.format, progress: it.progress ?? 0, page: it.page ?? undefined, pages: it.pages ?? undefined, pos: it.pos ?? undefined, addedAt: it.addedAt ?? now(), lastAt: it.lastAt ?? undefined };
+              // keep whichever position is newer (reading offline, then syncing)
+              return local && (local.lastAt ?? 0) > (remote.lastAt ?? 0) ? { ...remote, progress: local.progress, page: local.page, pages: local.pages, pos: local.pos, lastAt: local.lastAt } : remote;
+            });
+        }
+        if (wal.status === 'fulfilled') { next.wallet = wal.value.balance; next.txns = wal.value.txns; }
+        if (ords.status === 'fulfilled') next.orders = ords.value.map(fromServerOrder).filter((o): o is Order => !!o);
+        if (devs.status === 'fulfilled') next.devices = devs.value.map((d) => ({ id: String(d.id), name: d.name, at: d.at ?? now(), current: !!d.current }));
+        if (me.status === 'fulfilled') next.user = { ...s.user, ...me.value, token: s.user.token };
+        return { ...s, ...next };
+      });
+    } finally {
+      syncing.current = false;
+    }
+  }, []);
+  // stable (used in effect dependencies)
+  const clearCart = useCallback(() => setSt((s) => (s.cart.length || s.coupon ? { ...s, cart: [], coupon: null } : s)), []);
+
+  const userKey = st.user?.token;
+  useEffect(() => { if (hydrated && userKey) sync(); }, [hydrated, userKey, sync]);
+  useEffect(() => {
+    if (API.mock) return;
+    let last = Date.now(); // start-up already synced
+    const sub = AppState.addEventListener('change', (a) => {
+      if (a === 'active' && Date.now() - last > 30000) { last = Date.now(); sync(); loadCatalog(); }
+    });
+    return () => sub.remove();
+  }, [sync, loadCatalog]);
+
+  // live: reading/listening position goes to the server too (debounced per book)
+  const progressT = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pushProgress = useCallback((bookId: string, format: DigitalFormat, p: Partial<LibItem>) => {
+    if (API.mock) return;
+    const k = bookId + format;
+    clearTimeout(progressT.current[k]);
+    progressT.current[k] = setTimeout(() => {
+      const s = stRef.current;
+      const it = s.library.find((l) => l.bookId === bookId && l.format === format);
+      if (it && s.user) api.progress(bookId, format, { page: it.page, pages: it.pages, pos: it.pos, progress: it.progress }).catch(() => {});
+    }, 4000);
+    void p;
+  }, []);
 
   const up = useCallback((fn: (s: Persisted) => Partial<Persisted>) => setSt((s) => ({ ...s, ...fn(s) })), []);
 
   const totals = useMemo<Totals>(() => {
-    let subtotal = 0, discount = 0, physical = 0, items = 0;
+    let subtotal = 0, discount = 0, physical = 0, physicalCount = 0, items = 0;
     const lines: { format: FormatKey; amount: number }[] = [];
     for (const it of st.cart) {
       const f = formatOf(byId(it.bookId), it.format);
@@ -200,13 +333,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       items += it.qty;
       subtotal += (f.oldPrice ?? f.price) * it.qty;
       discount += ((f.oldPrice ?? f.price) - f.price) * it.qty;
-      if (it.format === 'print') physical += f.price * it.qty;
+      if (it.format === 'print') { physical += f.price * it.qty; physicalCount += it.qty; }
       lines.push({ format: it.format, amount: f.price * it.qty });
     }
     let couponOff = 0, couponError: string | undefined;
     const c = st.coupon ? COUPONS.find((x) => x.code === st.coupon) : undefined;
     if (c) { const r = couponDiscount(c, lines); couponOff = r.off; couponError = r.error; }
-    return { items, subtotal, discount, physical, couponOff, couponError, payable: subtotal - discount - couponOff };
+    return { items, subtotal, discount, physical, physicalCount, couponOff, couponError, payable: subtotal - discount - couponOff };
   }, [st.cart, st.coupon]);
 
   const value = useMemo<Store>(() => {
@@ -214,6 +347,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return {
       ...st,
       hydrated,
+      catalogRev,
+      sync,
+      clearCart,
+      applyOrder: (so) => {
+        const order = fromServerOrder(so);
+        if (!order) return null;
+        up((s) => {
+          const digital = order.items.filter((l) => l.format !== 'print' && !s.library.some((x) => x.bookId === l.bookId && x.format === l.format));
+          return {
+            orders: [order, ...s.orders.filter((o) => o.id !== order.id)],
+            cart: [],
+            coupon: null,
+            library: [...digital.map((l) => ({ bookId: l.bookId, format: l.format as DigitalFormat, progress: 0, addedAt: now() })), ...s.library],
+            wallet: order.pay === 'wallet' ? Math.max(0, s.wallet - order.total) : s.wallet,
+          };
+        });
+        sync();
+        return order;
+      },
+      shippingRules,
       loggedIn: !!st.user,
       totals,
 
@@ -234,22 +387,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         user: { ...u, name: u.name || s.user?.name || '' },
         devices: s.devices.length ? s.devices : [{ id: 'd1', name: 'این دستگاه', at: now(), current: true }],
       })),
-      signOut: () => up(() => ({ user: null, coupon: null })),
+      signOut: () => {
+        if (!API.mock) { api.logout(); up(() => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [] })); return; }
+        up(() => ({ user: null, coupon: null }));
+      },
       updateUser: (p) => up((s) => ({ user: s.user ? { ...s.user, ...p } : s.user })),
 
       owns,
       libItem: (bookId, format) => st.library.find((l) => l.bookId === bookId && l.format === format),
-      updateProgress: (bookId, format, p) => up((s) => ({
-        library: s.library.map((l) => (l.bookId === bookId && l.format === format ? { ...l, ...p, lastAt: now() } : l)),
-      })),
+      updateProgress: (bookId, format, p) => {
+        up((s) => ({ library: s.library.map((l) => (l.bookId === bookId && l.format === format ? { ...l, ...p, lastAt: now() } : l)) }));
+        pushProgress(bookId, format, p);
+      },
 
       placeOrder: (o) => {
         const lines: OrderLine[] = st.cart.map((c) => ({ ...c, price: formatOf(byId(c.bookId), c.format)?.price ?? 0 }));
         const hasPrint = lines.some((l) => l.format === 'print');
-        const total = totals.payable + o.shipping;
+        const total = totals.payable + o.shipping + (o.packaging ?? 0);
         const order: Order = {
           id: o.id, at: now(), items: lines, subtotal: totals.subtotal, discount: totals.discount, coupon: st.coupon ?? undefined, couponOff: totals.couponOff,
-          shipping: o.shipping, total, pay: o.pay, ship: hasPrint ? o.ship : undefined, address: hasPrint ? o.address : undefined,
+          shipping: o.shipping, packaging: hasPrint ? o.packaging ?? 0 : 0, total, pay: o.pay, ship: hasPrint ? o.ship : undefined, address: hasPrint ? o.address : undefined,
           status: hasPrint ? 'processing' : 'delivered',
         };
         up((s) => {
@@ -302,7 +459,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }),
       removeDownload: (bookId, format) => up((s) => ({ downloads: s.downloads.filter((d) => !(d.bookId === bookId && d.format === format)) })),
       renewDownloads: () => up((s) => ({ downloads: s.downloads.map((d) => ({ ...d, expires: now() + 30 * DAY })) })),
-      removeDevice: (id) => up((s) => ({ devices: s.devices.filter((d) => d.id !== id || d.current) })),
+      removeDevice: (id) => {
+        up((s) => ({ devices: s.devices.filter((d) => d.id !== id || d.current) }));
+        if (!API.mock) api.removeDevice(id).catch(() => {}).finally(() => sync());
+      },
       addBookmark: (bookId, sec) => up((s) => ({ bookmarks: [{ id: rid(), bookId, sec: Math.floor(sec), at: now() }, ...s.bookmarks] })),
       removeBookmark: (id) => up((s) => ({ bookmarks: s.bookmarks.filter((x) => x.id !== id) })),
       addReview: (bookId, stars, text) => up((s) => ({ myReviews: [{ bookId, stars, text, at: now() }, ...s.myReviews.filter((r) => r.bookId !== bookId)] })),
@@ -312,9 +472,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }),
       clearSearches: () => up(() => ({ searches: [] })),
       setSetting: (k, v) => up((s) => ({ settings: { ...s.settings, [k]: v } })),
-      resetDemo: () => setSt(seed()),
+      resetDemo: () => setSt(initial()),
     };
-  }, [st, hydrated, totals, up]);
+  }, [st, hydrated, totals, up, shippingRules, catalogRev, sync, pushProgress, clearCart]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

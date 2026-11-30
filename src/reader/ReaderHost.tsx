@@ -2,12 +2,12 @@
 // READER_URL: app.json → expo.extra.readerUrl when set; in development the Expo dev server (which serves public/);
 // otherwise the reader hosted next to the PWA. In production the licence/key exchange goes through the
 // hyperketab-api WooCommerce plugin.
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { Paths } from 'expo-file-system';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { handleReaderMessage, readerQuery, type ReaderHostProps } from './shared';
+import { answerReaderNeed, handleReaderMessage, readerQuery, type ReaderHostProps } from './shared';
 
 export type { ReaderHostProps } from './shared';
 
@@ -44,16 +44,22 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
   // startPage is only the initial position: progress updates must not change the uri (that would reload the book)
   const [firstPage] = useState(startPage);
   const uri = useMemo(() => `${READER_URL}?${readerQuery(bookId, firstPage, sample, true)}`, [bookId, firstPage, sample]);
+  const web = useRef<React.ComponentRef<typeof WebView>>(null);
 
   const onMessage = (e: WebViewMessageEvent) => {
     if (e.nativeEvent.url && !fromReader(e.nativeEvent.url)) return;
     try {
-      handleReaderMessage(JSON.parse(e.nativeEvent.data), { onClose, onProgress, onBuy, onReady });
+      handleReaderMessage(JSON.parse(e.nativeEvent.data), {
+        onClose, onProgress, onBuy, onReady,
+        // live: licence + encrypted file from the API, posted back into the reader
+        onNeed: (what) => { answerReaderNeed(bookId, !!sample, what).then((r) => { if (r) web.current?.postMessage(JSON.stringify(r)); }); },
+      });
     } catch {}
   };
 
   return (
     <WebView
+      ref={web}
       source={{ uri }}
       originWhitelist={LOCAL ? ['file://*'] : [READER_ORIGIN]}
       onShouldStartLoadWithRequest={(req) => fromReader(req.url) || req.url === 'about:blank'}

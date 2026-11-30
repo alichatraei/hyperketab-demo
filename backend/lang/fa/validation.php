@@ -1,0 +1,56 @@
+<?php
+
+// Persian validation messages for the app API (/api/*). Missing rules fall back to English.
+return [
+    'accepted' => ':attribute باید پذیرفته شود.',
+    'array' => ':attribute باید فهرست باشد.',
+    'between' => [
+        'numeric' => ':attribute باید بین :min و :max باشد.',
+        'string' => ':attribute باید بین :min و :max کاراکتر باشد.',
+        'array' => ':attribute باید بین :min و :max مورد داشته باشد.',
+    ],
+    'boolean' => ':attribute باید درست یا نادرست باشد.',
+    'email' => ':attribute معتبر نیست.',
+    'in' => ':attribute انتخاب‌شده معتبر نیست.',
+    'integer' => ':attribute باید عدد صحیح باشد.',
+    'max' => [
+        'numeric' => ':attribute نباید بیشتر از :max باشد.',
+        'string' => ':attribute نباید بیشتر از :max کاراکتر باشد.',
+        'array' => ':attribute نباید بیشتر از :max مورد داشته باشد.',
+    ],
+    'min' => [
+        'numeric' => ':attribute نباید کمتر از :min باشد.',
+        'string' => ':attribute دست‌کم :min کاراکتر است.',
+        'array' => ':attribute دست‌کم :min مورد لازم دارد.',
+    ],
+    'numeric' => ':attribute باید عدد باشد.',
+    'present' => ':attribute باید ارسال شود.',
+    'required' => ':attribute را وارد کنید.',
+    'required_if' => ':attribute را وارد کنید.',
+    'required_with' => ':attribute را وارد کنید.',
+    'required_without' => ':attribute را وارد کنید.',
+    'string' => ':attribute باید متن باشد.',
+    'unique' => 'این :attribute قبلاً ثبت شده است.',
+
+    'attributes' => [
+        'phone' => 'شماره موبایل',
+        'code' => 'کد تایید',
+        'email' => 'ایمیل',
+        'password' => 'رمز عبور',
+        'name' => 'نام و نام خانوادگی',
+        'items' => 'اقلام سفارش',
+        'items.*.format' => 'نوع نسخه',
+        'items.*.qty' => 'تعداد',
+        'pay' => 'روش پرداخت',
+        'amount' => 'مبلغ',
+        'subject' => 'موضوع',
+        'body' => 'متن پیام',
+        'format' => 'نوع نسخه',
+        'progress' => 'درصد پیشرفت',
+        'lines' => 'اقلام سبد',
+        'address.city' => 'شهر',
+        'address.line' => 'نشانی',
+        'ship' => 'روش ارسال',
+        'coupon' => 'کد تخفیف',
+    ],
+];

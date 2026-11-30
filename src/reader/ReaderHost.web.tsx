@@ -1,7 +1,7 @@
 // Web/PWA: the secure reader is a standalone web module (public/reader) loaded in a same-origin iframe.
 // The native app loads the very same module in a WebView (ReaderHost.tsx) — one reader, one codebase.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { handleReaderMessage, readerQuery, type ReaderHostProps } from './shared';
+import { answerReaderNeed, handleReaderMessage, readerQuery, type ReaderHostProps } from './shared';
 
 export type { ReaderHostProps } from './shared';
 
@@ -10,6 +10,8 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
   // latest callbacks without re-subscribing
   const cb = useRef({ onClose, onProgress, onBuy, onReady });
   useEffect(() => { cb.current = { onClose, onProgress, onBuy, onReady }; });
+  const book = useRef({ bookId, sample: !!sample });
+  useEffect(() => { book.current = { bookId, sample: !!sample }; });
 
   // startPage is only the initial position: progress updates must not change src (that would reload the book)
   const [firstPage] = useState(startPage);
@@ -20,7 +22,15 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
       // accept only our own reader: same origin AND sent by this very iframe
       if (e.origin !== window.location.origin) return;
       if (!frame.current || e.source !== frame.current.contentWindow) return;
-      handleReaderMessage(e.data, cb.current);
+      handleReaderMessage(e.data, {
+        ...cb.current,
+        // live: licence + encrypted file from the API, posted back to this iframe only
+        onNeed: (what) => {
+          answerReaderNeed(book.current.bookId, book.current.sample, what).then((r) => {
+            if (r) frame.current?.contentWindow?.postMessage(r, window.location.origin);
+          });
+        },
+      });
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);

@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, en, faDate, price } from '../theme';
 import { Button, Card, Chip, Empty, Field, Icon, Input, s, T, TopBar } from '../components/ui';
 import { useStore } from '../state/store';
+import { api, API, ApiError } from '../api';
+import { openPayment } from '../api/pay';
 import type { ScreenProps } from '../navigation';
 
 const PRESETS = [50000, 100000, 200000, 500000];
@@ -12,10 +14,13 @@ const MIN = 10000;
 const MAX = 50000000;
 
 export default function WalletScreen({ navigation }: ScreenProps<'Wallet'>) {
-  const { loggedIn, wallet, txns } = useStore();
+  const { loggedIn, wallet, txns, sync } = useStore();
   const [preset, setPreset] = useState<number | null>(100000);
   const [custom, setCustom] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // live: the balance is the website's TeraWallet — refresh it whenever the screen opens
+  useEffect(() => { if (loggedIn) sync(); }, [loggedIn, sync]);
 
   if (!loggedIn) {
     return (
@@ -35,10 +40,18 @@ export default function WalletScreen({ navigation }: ScreenProps<'Wallet'>) {
     setPreset(null);
     setError(null);
   };
-  const pay = () => {
+  const pay = async () => {
     if (!amount || amount < MIN) { setError(`حداقل مبلغ افزایش موجودی ${price(MIN)} تومان است.`); return; }
     if (amount > MAX) { setError(`حداکثر مبلغ هر بار افزایش موجودی ${price(MAX)} تومان است.`); return; }
-    navigation.navigate('Gateway', { kind: 'wallet', amount });
+    if (API.mock) { navigation.navigate('Gateway', { kind: 'wallet', amount }); return; }
+    setBusy(true);
+    try {
+      const r = await api.topUp(amount);
+      if (!r.paymentUrl) throw new ApiError('درگاه پرداخت در دسترس نیست.');
+      await openPayment(r.paymentUrl);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'اتصال به درگاه ممکن نشد. دوباره تلاش کنید.');
+    } finally { setBusy(false); }
   };
 
   const sorted = [...txns].sort((a, b) => b.at - a.at);
@@ -71,7 +84,7 @@ export default function WalletScreen({ navigation }: ScreenProps<'Wallet'>) {
                 accessibilityLabel="مبلغ دلخواه به تومان" returnKeyType="done" onSubmitEditing={pay} />
               <T size={13} color={colors.text2}>تومان</T>
             </Field>
-            <Button title={amount >= MIN ? `پرداخت ${price(amount)} تومان` : 'پرداخت'} icon="card" onPress={pay} />
+            <Button title={amount >= MIN ? `پرداخت ${price(amount)} تومان` : 'پرداخت'} icon="card" loading={busy} disabled={busy} onPress={pay} />
           </View>
 
           <View style={{ gap: 10 }}>

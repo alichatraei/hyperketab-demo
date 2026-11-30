@@ -1,17 +1,25 @@
 // API layer. Every network call of the app goes through here.
 // `API.mock = true` (default) answers locally so the app is fully usable without a backend.
-// Flip it (or set `extra.api` in app.json) once the `hyperketab-api` WordPress plugin is deployed —
-// the endpoint paths below are the contract proposed in README.md.
+// Live mode: set `extra.api = { base: 'https://api.hyperketab.com/api/v1', mock: false }` in app.json —
+// the Laravel backend in backend/ (its routes/api.php is the contract).
 import Constants from 'expo-constants';
-import { COUPONS, Coupon, FormatKey } from '../data/books';
+import { Book, COUPONS, Coupon, FormatKey } from '../data/books';
+import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
+import { Category, deviceName, getDeviceId, platformName, toBook, toCategory, toTxn, unwrap, WalletTxn } from './live';
 
 type Extra = { api?: { base?: string; mock?: boolean } };
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 
+// EXPO_PUBLIC_API_BASE (build/start-time env) switches to live mode against that server,
+// e.g. a local backend: EXPO_PUBLIC_API_BASE=http://localhost:8091/api/v1 npx expo start --web
+const ENV_BASE = process.env.EXPO_PUBLIC_API_BASE;
 export const API = {
-  base: extra.api?.base ?? 'https://hyperketab.com/wp-json/hyperketab/v1',
-  mock: extra.api?.mock ?? true,
+  base: ENV_BASE || extra.api?.base || 'https://api.hyperketab.com/api/v1',
+  mock: ENV_BASE ? false : extra.api?.mock ?? true,
 };
+
+// Live: discount codes are the website's WooCommerce coupons (validated by the server), not the demo list.
+if (!API.mock) COUPONS.splice(0, COUPONS.length);
 
 export class ApiError extends Error {
   constructor(message: string, public status = 0) { super(message); }
@@ -20,26 +28,56 @@ export class ApiError extends Error {
 let token: string | null = null;
 export const setToken = (t: string | null) => { token = t; };
 
-async function http<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+async function http<T>(method: Method, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(API.base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        // this device, for the 3-device limit (non-ASCII names are URL-encoded; the server decodes them)
+        'X-Device-Id': await getDeviceId(),
+        'X-Device-Name': encodeURIComponent(deviceName()),
+        'X-Platform': platformName(),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('اتصال به اینترنت برقرار نیست. دوباره تلاش کنید.');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && token) onUnauthorized?.();
   if (!res.ok) throw new ApiError((data as any)?.message || 'خطایی رخ داد. دوباره تلاش کنید.', res.status);
   return data as T;
 }
 
+/** Called when the server rejects our token (signed out elsewhere, device removed) — the store signs out. */
+let onUnauthorized: (() => void) | null = null;
+export const setOnUnauthorized = (fn: (() => void) | null) => { onUnauthorized = fn; };
+
 const wait = (ms = 600) => new Promise((r) => setTimeout(r, ms));
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-export type ApiUser = { id: string; name: string; phone?: string; email?: string };
+export type ApiUser = { id: string; name: string; phone?: string | null; email?: string | null };
+
+/** What the checkout sends; the server ignores client prices and recomputes everything. */
+export type OrderPayload = {
+  items: { bookId: string; format: FormatKey; qty: number }[];
+  coupon?: string | null;
+  ship?: string;
+  address?: { title?: string; receiver?: string; phone?: string; province?: string; city?: string; line?: string; plaque?: string; unit?: string; postal?: string; id?: string };
+  pay: 'wallet' | 'gateway';
+  expected?: { packaging: number; shipping: number; total: number };
+};
+/** OrderResource on the server (same field names as the app's Order). */
+export type ServerOrder = {
+  id: string; at: number; status: string; items: { bookId: string; format: FormatKey; qty: number; price: number; title?: string | null }[];
+  subtotal: number; discount: number; coupon?: string | null; couponOff: number; packaging: number; shipping: number; freeShipping?: boolean;
+  total: number; pay: 'wallet' | 'gateway'; ship?: string | null; address?: any; tracking?: string | null; paidAt?: number | null;
+};
 export type Session = { token: string; user: ApiUser; isNew?: boolean };
 
 export const isPhone = (p: string) => /^09\d{9}$/.test(p);
@@ -60,6 +98,12 @@ export function couponDiscount(c: Coupon, lines: CouponLine[]): { off: number; e
 }
 
 export const api = {
+  /** GET /shipping/rules — printing/packaging tiers, shipping methods and free-shipping offers set in the admin panel */
+  async shippingRules(): Promise<ShippingRules> {
+    if (!API.mock) return http('GET', '/shipping/rules');
+    return DEFAULT_RULES;
+  },
+
   /** POST /auth/otp → SMS a 5-digit code */
   async sendOtp(phone: string): Promise<{ ttl: number }> {
     if (!isPhone(phone)) throw new ApiError('شماره موبایل معتبر نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹');
@@ -71,7 +115,7 @@ export const api = {
   /** POST /auth/verify → JWT */
   async verifyOtp(phone: string, code: string): Promise<Session> {
     if (!/^\d{5}$/.test(code)) throw new ApiError('کد تایید ۵ رقمی است.');
-    if (!API.mock) return http('POST', '/auth/verify', { phone, code });
+    if (!API.mock) return http('POST', '/auth/verify', { phone, code, device_id: await getDeviceId(), device_name: deviceName(), platform: platformName() });
     await wait(700);
     if (code === '00000') throw new ApiError('کد واردشده اشتباه است.');
     return { token: 'mock.' + rid(), user: { id: 'HK-48213', name: 'کیان رضایی', phone }, isNew: false };
@@ -107,7 +151,13 @@ export const api = {
   async validateCoupon(code: string, lines: CouponLine[]): Promise<CouponResult> {
     const c = code.trim().toUpperCase();
     if (!c) throw new ApiError('کد تخفیف را وارد کنید.');
-    if (!API.mock) return http('POST', '/cart/coupon', { code: c, lines });
+    if (!API.mock) {
+      // a WooCommerce coupon: remember it so the cart's totals (couponDiscount) can apply it like the server does
+      const r = await http<CouponResult>('POST', '/cart/coupon', { code: c, lines });
+      const i = COUPONS.findIndex((x) => x.code === r.coupon.code);
+      if (i >= 0) COUPONS[i] = r.coupon; else COUPONS.push(r.coupon);
+      return r;
+    }
     await wait(500);
     const coupon = COUPONS.find((x) => x.code === c);
     if (!coupon) throw new ApiError('کد تخفیف معتبر نیست.');
@@ -116,19 +166,68 @@ export const api = {
     return { coupon, off: r.off };
   },
 
-  /** POST /orders → WooCommerce order + Shaparak payment URL */
-  async createOrder(payload: unknown): Promise<{ orderId: string; paymentUrl?: string }> {
-    if (!API.mock) return http('POST', '/orders', payload);
+  /** POST /orders → paid order (wallet) or a Zibal payment URL (gateway). Prices are recomputed on the server. */
+  async createOrder(payload: OrderPayload): Promise<{ orderId: string; order?: ServerOrder; paymentUrl?: string }> {
+    if (!API.mock) {
+      return http('POST', '/orders', {
+        items: payload.items.map((i) => ({ book_id: i.bookId, format: i.format, qty: i.qty })),
+        coupon: payload.coupon ?? undefined,
+        ship: payload.ship,
+        address: payload.address ? { ...payload.address, id: undefined } : undefined,
+        pay: payload.pay,
+        expected: payload.expected,
+      });
+    }
     await wait(500);
     return { orderId: 'HK-' + Math.floor(248200 + Math.random() * 700) };
   },
 
-  /** POST /wallet/topup */
+  /** POST /wallet/topup → Zibal payment URL; the TeraWallet balance is credited after the bank confirms */
   async topUp(amount: number): Promise<{ ref: string; paymentUrl?: string }> {
     if (amount < 10000) throw new ApiError('حداقل مبلغ افزایش موجودی ۱۰ هزار تومان است.');
     if (!API.mock) return http('POST', '/wallet/topup', { amount });
     await wait(500);
     return { ref: rid().toUpperCase() };
+  },
+
+  /* ---------- live-only reads (the store calls these when API.mock is false) ---------- */
+
+  /** GET /catalog (all pages) + GET /categories */
+  async catalog(): Promise<{ books: Book[]; categories: Category[] }> {
+    const books: Book[] = [];
+    for (let page = 1; page <= 50; page++) {
+      const r = await http<any>('GET', `/catalog?per_page=60&page=${page}`);
+      books.push(...(r.data ?? []).map(toBook));
+      if (!r.meta || page >= (r.meta.last_page ?? 1)) break;
+    }
+    const cats = unwrap<any[]>(await http<any>('GET', '/categories'));
+    return { books, categories: (cats ?? []).map(toCategory) };
+  },
+  async me(): Promise<ApiUser> { return unwrap(await http<any>('GET', '/me')); },
+  async updateMe(p: { name?: string; email?: string }): Promise<ApiUser> { return unwrap(await http<any>('PATCH', '/me', p)); },
+  async logout(): Promise<void> { await http('POST', '/auth/logout').catch(() => {}); },
+  /** GET /library → owned ebooks/audiobooks with reading progress (+ the book, in case it's not in the catalogue) */
+  async library(): Promise<any[]> { return unwrap(await http<any>('GET', '/library')); },
+  async progress(bookId: string, format: 'ebook' | 'audio', p: { page?: number; pages?: number; pos?: number; progress: number }): Promise<void> {
+    await http('POST', `/progress/${bookId}`, { format, page: p.page, pages: p.pages, position_sec: p.pos, progress: p.progress });
+  },
+  async wallet(): Promise<{ balance: number; txns: WalletTxn[] }> {
+    const r = await http<any>('GET', '/wallet');
+    return { balance: Number(r.balance) || 0, txns: (r.transactions ?? []).map(toTxn) };
+  },
+  async orders(): Promise<ServerOrder[]> { return unwrap(await http<any>('GET', '/orders')); },
+  async devices(): Promise<{ id: string; name: string; at: number; current?: boolean }[]> { return unwrap(await http<any>('GET', '/devices')); },
+  async removeDevice(id: string): Promise<void> { await http('DELETE', `/devices/${id}`); },
+  /** POST /license/{book} — the reader's licence (full key for owners, sample key otherwise) */
+  async licence(bookId: string, sample = false): Promise<Record<string, unknown>> { return http('POST', `/license/${bookId}`, { sample }); },
+  /** GET /files/{book} — the encrypted envelope (raw JSON text, handed to the reader as-is) */
+  async bookFile(bookId: string, sample = false): Promise<string> {
+    const res = await fetch(`${API.base}/files/${bookId}${sample ? '?sample=1' : ''}`, {
+      headers: { Accept: 'application/json', 'X-Device-Id': await getDeviceId(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    }).catch(() => { throw new ApiError('اتصال به اینترنت برقرار نیست. دوباره تلاش کنید.'); });
+    const text = await res.text();
+    if (!res.ok) { let m = ''; try { m = JSON.parse(text).message; } catch {} throw new ApiError(m || 'دریافت فایل کتاب ممکن نشد.', res.status); }
+    return text;
   },
 
   /** POST /support/tickets */
