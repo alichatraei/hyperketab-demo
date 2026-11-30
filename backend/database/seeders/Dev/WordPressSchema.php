@@ -2,12 +2,13 @@
 
 namespace Database\Seeders\Dev;
 
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 /**
  * The website tables this backend reads/writes (WordPress users + usermeta, the TeraWallet ledger,
- * WooCommerce products and terms), with the same columns as on hyperketab.com.
+ * WooCommerce products, coupons (shop_coupon posts + postmeta) and terms), with the same columns as on hyperketab.com.
  * Used by the tests (in-memory sqlite) and by `hk:dev-demo` (a local sqlite stand-in for the site).
  * Never run against the real WordPress database.
  */
@@ -94,5 +95,32 @@ class WordPressSchema
             $t->unsignedBigInteger('term_taxonomy_id');
             $t->integer('term_order')->default(0);
         });
+    }
+
+    /** The demo coupons of the fake WooCommerce client (App\Services\WooCommerce\Client::FAKE_COUPONS), as website rows. */
+    public const DEMO_COUPONS = [
+        'hyper10' => ['discount_type' => 'percent', 'coupon_amount' => '10', 'hk_max' => '50000'],
+        'audio20' => ['discount_type' => 'percent', 'coupon_amount' => '20', 'hk_format' => 'audio'],
+        'welcome' => ['discount_type' => 'fixed_cart', 'coupon_amount' => '25000', 'minimum_amount' => '100000'],
+    ];
+
+    /**
+     * A WooCommerce coupon as WooCommerce stores it: a shop_coupon post titled with the code + its postmeta
+     * (usage_count, usage_limit, usage_limit_per_user, …; `_used_by` rows are added per use). Returns the post ID.
+     *
+     * @param  array<string, scalar|null>  $meta
+     */
+    public static function coupon(ConnectionInterface $db, string $code, array $meta = []): int
+    {
+        $id = (int) $db->table('wp_posts')->insertGetId([
+            'post_title' => $code, 'post_name' => strtolower($code), 'post_type' => 'shop_coupon', 'post_status' => 'publish',
+            'post_date_gmt' => now('UTC'), 'post_content' => '', 'post_excerpt' => '',
+        ], 'ID');
+        $meta += ['discount_type' => 'fixed_cart', 'coupon_amount' => '0', 'usage_count' => '0', 'usage_limit' => '', 'usage_limit_per_user' => '', 'individual_use' => 'no'];
+        foreach ($meta as $key => $value) {
+            $db->table('wp_postmeta')->insert(['post_id' => $id, 'meta_key' => $key, 'meta_value' => (string) $value]);
+        }
+
+        return $id;
     }
 }

@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AudioChapter;
 use App\Models\Book;
 use App\Models\BookFormat;
 use App\Models\Category;
+use App\Services\AudioService;
 use App\Services\ReaderCrypto;
 use Database\Seeders\Dev\WordPressSchema;
 use Illuminate\Console\Command;
@@ -15,9 +17,10 @@ use Illuminate\Support\Str;
 
 /**
  * LOCAL DEVELOPMENT ONLY. Builds a self-contained demo: a sqlite stand-in for the website
- * (connection `wordpress_dev`: one customer with a TeraWallet balance) and a small catalogue in the
- * app database, so the mobile app can be tried end-to-end against this backend without touching
- * hyperketab.com. Set WP_DB_CONNECTION=wordpress_dev and WALLET_DRIVER=terawallet_db in .env first.
+ * (connection `wordpress_dev`: one customer with a TeraWallet balance, the demo coupons) and a small
+ * catalogue in the app database — audiobooks get 3 short generated WAV chapters and a free sample —
+ * so the mobile app can be tried end-to-end against this backend without touching hyperketab.com.
+ * Set WP_DB_CONNECTION=wordpress_dev and WALLET_DRIVER=terawallet_db in .env first.
  */
 class DevDemo extends Command
 {
@@ -44,6 +47,13 @@ class DevDemo extends Command
         ['انسان خردمند', 'یووال نوح هراری', 'فرهنگ نشر نو', 1394, 520, 'تاریخ', [99000, 119000, 260000]],
         ['تاریخچه زمان', 'استیون هاوکینگ', 'شرکت سهامی انتشار', 1367, 256, 'علمی', [55000, 0, 120000]],
     ];
+
+    /** demo audiobooks: chapter titles + beep pitch (Hz); each chapter is AUDIO_CHAPTER_SEC long */
+    private const AUDIO_CHAPTERS = [['فصل اول: آغاز', 523], ['فصل دوم: راه', 659], ['فصل سوم: پایان', 784]];
+
+    private const AUDIO_CHAPTER_SEC = 20;
+
+    private const AUDIO_SAMPLE_SEC = 10;
 
     public function handle(ReaderCrypto $crypto): int
     {
@@ -80,6 +90,9 @@ class DevDemo extends Command
             $wp->table('wp_usermeta')->insert(['user_id' => $userId, 'meta_key' => $k, 'meta_value' => $v]);
         }
         app(\App\Contracts\WalletGateway::class)->credit($userId, (int) $this->option('balance'), 'موجودی نمونه (محیط توسعه)');
+        foreach (WordPressSchema::DEMO_COUPONS as $code => $meta) {
+            WordPressSchema::coupon($wp, $code, $meta); // the app counts coupon uses here (usage_count / _used_by)
+        }
 
         // 2) the app catalogue
         Model::unguarded(function () use ($crypto, $pdf) {
@@ -101,13 +114,18 @@ class DevDemo extends Command
                     }
                     $format = BookFormat::updateOrCreate(['book_id' => $book->id, 'type' => $type], [
                         'price' => $prices[$k], 'is_active' => true,
-                        'meta' => ['ebook' => "PDF · {$pages} صفحه", 'audio' => '۳ ساعت', 'print' => 'رقعی · شومیز'][$type],
-                        'stock' => $type === 'print' ? 20 : null, 'duration_sec' => $type === 'audio' ? 3 * 3600 : null,
+                        'meta' => ['ebook' => "PDF · {$pages} صفحه", 'audio' => 'WAV · ۳ فصل آزمایشی', 'print' => 'رقعی · شومیز'][$type],
+                        'stock' => $type === 'print' ? 20 : null,
+                        'duration_sec' => $type === 'audio' ? count(self::AUDIO_CHAPTERS) * self::AUDIO_CHAPTER_SEC : null,
+                        'sample_sec' => $type === 'audio' ? self::AUDIO_SAMPLE_SEC : 300,
                         'allow_text_mode' => $type === 'ebook',
                     ]);
                     if ($type === 'ebook' && $plain !== null) {
                         $crypto->encryptBytes($format, $plain, 'pdf');
                         $crypto->encryptSampleBytes($format, $plain);
+                    }
+                    if ($type === 'audio') {
+                        $this->audioFiles($format);
                     }
                 }
             }
@@ -120,9 +138,45 @@ class DevDemo extends Command
 
         $this->info("Website stand-in: customer #{$userId}, mobile {$phone}, wallet ".number_format((int) $this->option('balance')).' toman');
         $this->info('Catalogue: '.Book::count().' books'.($pdf ? ' (ebooks encrypted)' : ' (no ebook files — pass --pdf)'));
+        $this->info('Audiobooks: '.BookFormat::where('type', 'audio')->count().' with '.count(self::AUDIO_CHAPTERS).' short WAV chapters + a free sample each; coupons: '.implode(', ', array_map('strtoupper', array_keys(WordPressSchema::DEMO_COUPONS))));
         $this->line('Sign in from the app with that mobile number; the OTP code is written to storage/logs/laravel.log (SMS_DRIVER=log).');
         $this->line('Panels: /admin → admin@hyperketab.test, /content → content@hyperketab.test (local password: "password").');
 
         return self::SUCCESS;
+    }
+
+    /** 3 chapters + a free sample on the private disk (fresh each run), like the content panel stores them. */
+    private function audioFiles(BookFormat $format): void
+    {
+        $disk = AudioService::disk();
+        $disk->deleteDirectory('audio/'.$format->book_id);
+        AudioChapter::where('book_format_id', $format->id)->delete();
+        foreach (self::AUDIO_CHAPTERS as $i => [$title, $hz]) {
+            $path = 'audio/'.$format->book_id.'/'.$format->id.'/chapter-'.($i + 1).'.wav';
+            $disk->put($path, self::wav(self::AUDIO_CHAPTER_SEC, $hz));
+            $format->chapters()->create(['sort' => $i + 1, 'title' => $title, 'duration_sec' => self::AUDIO_CHAPTER_SEC, 'file_path' => $path]);
+        }
+        $sample = 'audio/'.$format->book_id.'/sample.wav';
+        $disk->put($sample, self::wav(self::AUDIO_SAMPLE_SEC, 440));
+        $format->forceFill(['sample_path' => $sample, 'sample_key' => null])->save();
+    }
+
+    /** A small valid WAV (8 kHz, mono, 16-bit PCM): a soft 150 ms beep every second, so playback and seeking can be heard. */
+    private static function wav(int $seconds, int $hz): string
+    {
+        $rate = 8000;
+        $beep = (int) ($rate * 0.15);
+        $fade = (int) ($rate * 0.01);
+        $samples = [];
+        for ($i = 0; $i < $seconds * $rate; $i++) {
+            $t = $i % $rate;
+            $v = $t < $beep ? (int) round(sin(2 * M_PI * $hz * $i / $rate) * 5000 * min(1, $t / $fade, ($beep - $t) / $fade)) : 0;
+            $samples[] = pack('v', $v & 0xFFFF);
+        }
+        $data = implode('', $samples);
+
+        return 'RIFF'.pack('V', 36 + strlen($data)).'WAVE'
+            .'fmt '.pack('VvvVVvv', 16, 1, 1, $rate, $rate * 2, 2, 16)
+            .'data'.pack('V', strlen($data)).$data;
     }
 }

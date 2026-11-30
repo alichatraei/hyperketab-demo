@@ -1,7 +1,7 @@
-// Audio player. Playback is simulated with a clock in this mock build; the real build plays
-// AES-128 encrypted HLS through react-native-track-player (background audio + lock-screen controls).
-// Everything around it — position, chapters, speed, sleep timer, bookmarks, offline download,
-// free-sample limit — is real and persisted in the store.
+// Audio player. Demo build: playback is simulated with a clock. Live build: expo-audio streams the
+// chapters from the backend's short-lived signed URLs, with background audio + lock-screen controls
+// (src/audio/engine.ts). Everything around it — position, chapters, speed, sleep timer, bookmarks,
+// free-sample limit — is the same in both and persisted in the store.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -10,6 +10,8 @@ import { clock, colors, fa, faDate, price } from '../theme';
 import { byId, Chapter, formatOf } from '../data/books';
 import { Button, Cover, Empty, Icon, IconButton, ListRow, s, Sheet, T, useToast } from '../components/ui';
 import { useStore } from '../state/store';
+import { API } from '../api';
+import { usePlaybackEngine } from '../audio/engine';
 import type { ScreenProps } from '../navigation';
 
 const SPEEDS = [1, 1.2, 1.5, 2, 0.8];
@@ -24,54 +26,52 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
   const { owns, libItem, updateProgress, bookmarks, addBookmark, removeBookmark, downloads, addDownload, removeDownload, settings, add, inCart } = useStore();
   const owned = owns(book.id, 'audio');
   const total = (book.audioMinutes ?? 0) * 60;
-  const limit = owned ? total : Math.min(SAMPLE_SEC, total);
   const item = libItem(book.id, 'audio');
-  const [pos, setPos] = useState(() => (owned && item?.pos && item.pos < total ? item.pos : 0));
-  const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(1);
+  const [startPos] = useState(() => (owned && item?.pos && item.pos < total ? item.pos : 0));
   const [sleep, setSleep] = useState(0);
   const [sleepLeft, setSleepLeft] = useState(0);
   const [sheet, setSheet] = useState<'sleep' | 'bookmarks' | 'more' | null>(null);
   const [barW, setBarW] = useState(1);
-  const posRef = useRef(pos);
-  const sleepLeftRef = useRef(0);
-  useEffect(() => { posRef.current = pos; }, [pos]);
-  useEffect(() => { sleepLeftRef.current = sleepLeft; }, [sleepLeft]);
 
   const chapters = useMemo(() => (book.chapters ?? []).reduce<(Chapter & { start: number })[]>((acc, c) => {
     const prev = acc[acc.length - 1];
     return [...acc, { ...c, start: prev ? prev.start + prev.sec : 0 }];
   }, []), [book]);
+
+  const engine = usePlaybackEngine({
+    bookId: book.id, title: book.title, artist: book.narrator || book.author, artwork: book.cover,
+    chapters, limit: owned ? total : Math.min(SAMPLE_SEC, total), startPos,
+    stopAtChapterEnd: !settings.autoNext || sleep === -1,
+    onChapterStop: () => { if (sleep === -1) { setSleep(0); setSleepLeft(0); toast('تایمر خواب: پخش متوقف شد', 'moon'); } },
+  });
+  const { pos, playing, setPlaying, speed, setSpeed } = engine;
+  // the free sample: the server's sample file in the live build, the first minutes in the demo
+  const sampleSec = Math.min(engine.sampleSec ?? SAMPLE_SEC, total);
+  const limit = owned ? total : sampleSec;
+  const sampleLen = sampleSec < 60 ? `${fa(sampleSec)} ثانیه` : `${fa(Math.round(sampleSec / 60))} دقیقه`;
+  const posRef = useRef(pos);
+  useEffect(() => { posRef.current = pos; }, [pos]);
   const chIdx = Math.max(0, chapters.findIndex((c) => pos >= c.start && pos < c.start + c.sec));
   const ch = chapters[chIdx];
   const marks = bookmarks.filter((b) => b.bookId === book.id);
   const downloaded = downloads.some((d) => d.bookId === book.id && d.format === 'audio');
 
-  // clock (simulated playback) + sleep timer countdown
+  // sleep timer countdown (minutes); «end of chapter» is handled by the engine
+  const setPlayingRef = useRef(setPlaying);
+  useEffect(() => { setPlayingRef.current = setPlaying; });
   useEffect(() => {
-    if (!playing || !total) return;
+    if (!playing || sleep <= 0) return;
     const t = setInterval(() => {
-      const p = posRef.current;
-      let n = Math.min(limit, p + speed);
-      let stop = n >= limit;
-      let slept = false;
-      const c = chapters.find((x) => p < x.start + x.sec);
-      if (c && n >= c.start + c.sec && (!settings.autoNext || sleep === -1)) {
-        n = c.start + c.sec; stop = true; slept = sleep === -1;
-      }
-      if (sleep > 0) {
-        const left = sleepLeftRef.current - 1;
-        sleepLeftRef.current = Math.max(0, left);
-        setSleepLeft(Math.max(0, left));
-        if (left <= 0) { stop = true; slept = true; }
-      }
-      if (slept) { setSleep(0); setSleepLeft(0); toast('تایمر خواب: پخش متوقف شد', 'moon'); }
-      posRef.current = n;
-      setPos(n);
-      if (stop) setPlaying(false);
+      setSleepLeft((left) => {
+        if (left > 1) return left - 1;
+        setPlayingRef.current(false);
+        setSleep(0);
+        toast('تایمر خواب: پخش متوقف شد', 'moon');
+        return 0;
+      });
     }, 1000);
     return () => clearInterval(t);
-  }, [playing, speed, limit, total, chapters, settings.autoNext, sleep, toast]);
+  }, [playing, sleep, toast]);
 
   const startSleep = (m: number) => { setSleep(m); setSleepLeft(m > 0 ? m * 60 : 0); };
 
@@ -91,7 +91,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
     );
   }
 
-  const seek = (sec: number) => { const v = Math.max(0, Math.min(limit, sec)); posRef.current = v; setPos(v); };
+  const seek = (sec: number) => engine.seek(Math.max(0, Math.min(limit, sec)));
   const sampleEnded = !owned && pos >= limit;
   const pct = (pos / total) * 100;
   const share = async () => {
@@ -101,6 +101,8 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
       await Share.share({ message: `دارم «${book.title}» را در هایپر کتاب گوش می‌دهم:\n${url}`, url });
     } catch { /* cancelled */ }
   };
+  // offline audio downloads exist only in the demo build for now
+  const canDownload = API.mock;
   const toggleDownload = () => {
     if (!owned) { toast('دانلود آفلاین بعد از خرید نسخه صوتی فعال می‌شود', 'lock'); return; }
     if (downloaded) { removeDownload(book.id, 'audio'); toast('از حافظه دستگاه حذف شد', 'trash'); }
@@ -113,7 +115,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
         <View style={[s.row, { justifyContent: 'space-between', padding: 10 }]}>
           <IconButton name="cd" label="بستن پخش‌کننده" color={ON_DARK} bg="rgba(255,255,255,0.08)" onPress={() => navigation.goBack()} />
-          <View style={{ alignItems: 'center' }}><T size={11.5} color={ON_DARK2}>{owned ? 'در حال پخش از' : 'نمونه رایگان'}</T><T w="bold" size={13} color={ON_DARK}>{owned ? 'کتابخانه من' : `${fa(SAMPLE_SEC / 60)} دقیقه اول کتاب`}</T></View>
+          <View style={{ alignItems: 'center' }}><T size={11.5} color={ON_DARK2}>{owned ? 'در حال پخش از' : 'نمونه رایگان'}</T><T w="bold" size={13} color={ON_DARK}>{owned ? 'کتابخانه من' : `${sampleLen} اول کتاب`}</T></View>
           <IconButton name="dots" label="گزینه‌های بیشتر" color={ON_DARK} bg="rgba(255,255,255,0.08)" onPress={() => setSheet('more')} />
         </View>
         <View style={{ alignItems: 'center', paddingTop: 12 }}><Cover book={book} width={260} square radiusPx={12} /></View>
@@ -121,6 +123,14 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
           <T w="extrabold" size={22} color={ON_DARK}>{book.title}</T>
           <T size={13} color={ON_DARK2}>{book.author}{book.narrator ? ` · راوی: ${book.narrator}` : ''}</T>
           {ch ? <T w="bold" size={12} color={ON_DARK} style={{ marginTop: 4 }}>{ch.title} · {clock(ch.sec)}</T> : null}
+          {engine.loading ? <T size={12} color={ON_DARK2} style={{ marginTop: 6 }}>در حال آماده‌سازی پخش…</T> : null}
+          {engine.error ? (
+            <View style={[s.row, { gap: 10, marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+              <Icon name="x" size={16} color={ON_DARK} />
+              <T size={12.5} color={ON_DARK} style={{ flex: 1 }}>{engine.error}</T>
+              <Button title="تلاش دوباره" small variant="outline" onPress={engine.retry} />
+            </View>
+          ) : null}
         </View>
 
         <View style={{ paddingHorizontal: 28, paddingTop: 16 }}>
@@ -160,7 +170,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
 
         {!owned ? (
           <View style={{ margin: 22, marginBottom: 0, padding: 14, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)', gap: 10 }}>
-            <T w="bold" color={ON_DARK}>{sampleEnded ? 'پایان نمونه رایگان' : `در حال شنیدن ${fa(SAMPLE_SEC / 60)} دقیقه نمونه رایگان`}</T>
+            <T w="bold" color={ON_DARK}>{sampleEnded ? 'پایان نمونه رایگان' : `در حال شنیدن ${sampleLen} نمونه رایگان`}</T>
             <T size={12.5} color={ON_DARK2}>نسخه کامل: {book.audioDuration} · {price(formatOf(book, 'audio')?.price ?? 0)} تومان</T>
             <Button title={inCart(book.id, 'audio') ? 'مشاهده سبد خرید' : 'خرید نسخه کامل'} icon="bag" small onPress={buy} />
           </View>
@@ -172,7 +182,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
           <View style={[s.row, { justifyContent: 'space-between' }]}>
             <T w="extrabold" size={16}>فصل‌ها <T size={12} color={colors.text2}>({fa(chapters.length)})</T></T>
             <View style={s.row}>
-              <IconButton name="download" label={downloaded ? 'حذف دانلود' : 'دانلود برای پخش آفلاین'} color={downloaded ? colors.ok : colors.ink} onPress={toggleDownload} />
+              {canDownload ? <IconButton name="download" label={downloaded ? 'حذف دانلود' : 'دانلود برای پخش آفلاین'} color={downloaded ? colors.ok : colors.ink} onPress={toggleDownload} /> : null}
               <IconButton name="bookmark" label="نشانک‌ها" badge={marks.length ? fa(marks.length) : undefined} onPress={() => setSheet('bookmarks')} />
             </View>
           </View>
@@ -213,7 +223,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
       <Sheet visible={sheet === 'more'} onClose={() => setSheet(null)} title={book.title}>
         <ListRow first icon="ebook" label="صفحه کتاب" sub="نسخه‌ها، توضیحات و نظرها" onPress={() => { setSheet(null); navigation.navigate('Book', { id: book.id }); }} />
         <ListRow icon="share" label="اشتراک‌گذاری" onPress={() => { setSheet(null); share(); }} />
-        <ListRow icon="download" label={downloaded ? 'حذف از دانلودها' : 'دانلود برای پخش آفلاین'} onPress={() => { setSheet(null); toggleDownload(); }} />
+        {canDownload ? <ListRow icon="download" label={downloaded ? 'حذف از دانلودها' : 'دانلود برای پخش آفلاین'} onPress={() => { setSheet(null); toggleDownload(); }} /> : null}
         <ListRow icon="clock" label="سرعت پخش" sub={`${fa(String(speed).replace('.', '٫'))} برابر`} onPress={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} />
       </Sheet>
     </SafeAreaView>

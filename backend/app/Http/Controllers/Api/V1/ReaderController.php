@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\ApiException;
+use App\Http\Controllers\Api\V1\Concerns\ReadsDeviceHeaders;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\DeviceResource;
 use App\Models\Book;
@@ -16,20 +17,16 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReaderController extends Controller
 {
+    use ReadsDeviceHeaders;
+
     /** POST /license/{book} — headers X-Device-Id, X-Device-Name, X-Platform; body {sample?} */
     public function licence(Request $request, Book $book, LicenceService $licences): JsonResponse
     {
         $request->validate(['sample' => ['nullable', 'boolean']]);
         abort_unless($book->status === 'published' || $request->user()->owns($book->id, 'ebook'), 404);
 
-        $licence = $licences->issue(
-            $request->user(),
-            $book,
-            $this->header($request, 'X-Device-Id', 100),
-            $this->header($request, 'X-Device-Name', 100),
-            $this->header($request, 'X-Platform', 20),
-            $request->boolean('sample'),
-        );
+        [$deviceId, $deviceName, $platform] = $this->deviceHeaders($request);
+        $licence = $licences->issue($request->user(), $book, $deviceId, $deviceName, $platform, $request->boolean('sample'));
 
         return response()->json($licence)->header('Cache-Control', 'no-store');
     }
@@ -72,12 +69,5 @@ class ReaderController extends Controller
         $customer->tokens()->where('name', 'device:'.$device->device_id)->delete();
 
         return response()->json(['message' => 'دستگاه حذف شد.']);
-    }
-
-    private function header(Request $request, string $name, int $max): ?string
-    {
-        $v = $request->header($name);
-
-        return $v === null || trim($v) === '' ? null : mb_substr(trim(rawurldecode($v)), 0, $max);
     }
 }

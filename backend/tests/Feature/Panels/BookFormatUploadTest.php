@@ -93,4 +93,42 @@ class BookFormatUploadTest extends TestCase
 
         $this->assertStringContainsString('second edition', app(ReaderCrypto::class)->decrypt($format->fresh()));
     }
+
+    public function test_audio_sample_is_stored_privately_and_replaced(): void
+    {
+        Livewire::test(CreateBookFormat::class, ['parentRecord' => $this->book])
+            ->fillForm([
+                'type' => 'audio',
+                'price' => 60000,
+                'is_active' => true,
+                'sample_sec' => 95,
+                'audio_sample_upload' => UploadedFile::fake()->createWithContent('نمونه.mp3', 'ID3 first sample'),
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $format = BookFormat::where('book_id', $this->book->id)->where('type', 'audio')->firstOrFail();
+        $disk = Storage::disk(config('hyperketab.reader.disk'));
+        $this->assertSame('audio/'.$this->book->id.'/sample.mp3', $format->sample_path);
+        $this->assertNull($format->sample_key);
+        $this->assertSame(95, (int) $format->sample_sec);
+        $this->assertSame('ID3 first sample', $disk->get($format->sample_path));
+
+        Livewire::test(EditBookFormat::class, ['record' => $format->getRouteKey(), 'parentRecord' => $this->book])
+            ->assertSee('نمونه صوتی بارگذاری شد')
+            ->fillForm(['audio_sample_upload' => UploadedFile::fake()->createWithContent('sample.m4a', 'new sample')])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $format->refresh();
+        $this->assertSame('audio/'.$this->book->id.'/sample.m4a', $format->sample_path);
+        $this->assertSame('new sample', $disk->get($format->sample_path));
+        // the old file is gone and no Livewire temp file is left behind
+        $this->assertSame(['audio/'.$this->book->id.'/sample.m4a'], $disk->allFiles());
+
+        Livewire::test(EditBookFormat::class, ['record' => $format->getRouteKey(), 'parentRecord' => $this->book])
+            ->fillForm(['audio_sample_upload' => UploadedFile::fake()->createWithContent('notes.pdf', '%PDF-1.4')])
+            ->call('save')
+            ->assertHasFormErrors(['audio_sample_upload']);
+    }
 }

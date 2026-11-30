@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Payments\Zibal;
 use App\Services\WooCommerce\Client as WooCommerce;
+use App\Services\WordPress\CouponUsage;
 use App\Support\Digits;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,7 @@ class OrderService
         private readonly WalletGateway $wallet,
         private readonly Zibal $zibal,
         private readonly WooCommerce $woo,
+        private readonly CouponUsage $couponUsage,
     ) {}
 
     /**
@@ -125,7 +127,7 @@ class OrderService
         $couponCode = null;
         $couponOff = 0;
         if ($coupon !== null && trim($coupon) !== '') {
-            $c = $this->coupons->find($coupon, $customer->email);
+            $c = $this->coupons->find($coupon, $customer);
             $couponOff = $this->coupons->discount($c, $lines->map(fn ($l) => ['format' => $l['format'], 'amount' => $l['price'] * $l['qty']])->values()->all());
             $couponCode = $c['code'];
         }
@@ -163,7 +165,7 @@ class OrderService
         ];
     }
 
-    /** Grants the order (idempotent): entitlements, status, paid_at, then the WooCommerce copy. */
+    /** Grants the order (idempotent): entitlements, status, paid_at, then the coupon's website usage and the WooCommerce copy. */
     public function markPaid(Order $order): Order
     {
         $order = DB::transaction(function () use ($order) {
@@ -192,11 +194,47 @@ class OrderService
             return $o;
         });
 
+        if ($order->coupon && ! $order->coupon_recorded_at) {
+            $this->recordCouponUsage($order);
+        }
         if (! $order->wc_order_id) {
             $this->pushToWooCommerce($order);
         }
 
         return $order->refresh();
+    }
+
+    /**
+     * Counts the order's coupon on the website exactly once (usage_count + `_used_by`, see CouponUsage): the
+     * WooCommerce copy carries the discount as a fee line, so WooCommerce does not. Never breaks a payment —
+     * failures (e.g. a read-only database user) are logged and retried by `hk:push-woo-orders`.
+     */
+    public function recordCouponUsage(Order $order): bool
+    {
+        if (! $order->coupon || ! $order->paid_at || $order->coupon_recorded_at) {
+            return true;
+        }
+        try {
+            return DB::transaction(function () use ($order) {
+                $o = Order::with('customer')->whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if ($o->coupon_recorded_at) {
+                    return true;
+                }
+                $wpUserId = $o->customer?->wp_user_id ? (int) $o->customer->wp_user_id : null;
+                if (! $this->couponUsage->record($o->coupon, $wpUserId, $o->customer?->email)) {
+                    // deleted on the website since: nothing left to count, do not retry forever
+                    Log::warning('Coupon not found on the website; its use was not counted', ['order' => $o->number, 'coupon' => $o->coupon]);
+                }
+                $o->update(['coupon_recorded_at' => now()]);
+                $order->setAttribute('coupon_recorded_at', $o->coupon_recorded_at);
+
+                return true;
+            });
+        } catch (Throwable $e) {
+            Log::warning('Recording coupon usage on the website failed', ['order' => $order->number, 'coupon' => $order->coupon, 'error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 
     /** Copies a paid order to WooCommerce; failures are logged and retried by `hk:push-woo-orders`. */

@@ -9,13 +9,16 @@ use App\Models\Device;
 use App\Models\Entitlement;
 use App\Support\Digits;
 use App\Support\Phone;
+use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
  * Reading licences for the secure reader (public/reader/reader.js in the app).
  * Owners get the book's content key; anyone may get the separate free-sample key — never the full key.
- * Full licences register the device; at most hyperketab.reader.max_devices active devices per customer.
+ * Full licences (and audiobook chapters, see AudioService) register the device: at most
+ * hyperketab.reader.max_devices active devices per customer, and a revoked device stays refused until
+ * the customer signs in on it again.
  */
 class LicenceService
 {
@@ -27,10 +30,7 @@ class LicenceService
         if (! $format) {
             throw new ApiException('این کتاب نسخه الکترونیک ندارد.', 404);
         }
-        $deviceId = $deviceId !== null ? trim($deviceId) : null;
-        if (! $deviceId) {
-            throw new ApiException('شناسه دستگاه ارسال نشده است. اپ را به‌روز کنید.', 422);
-        }
+        $deviceId = $this->deviceId($deviceId);
 
         $entitlement = Entitlement::where('customer_id', $customer->id)->where('book_id', $book->id)->where('format', 'ebook')->first();
         if (! $sample && ! $entitlement) {
@@ -67,6 +67,26 @@ class LicenceService
         ];
     }
 
+    /**
+     * Registers / refreshes the device that receives full content (X-Device-Id …). Throws 422 without a
+     * device id, 403 `device_limit` on a device beyond the limit and 403 `device_revoked` for a revoked device.
+     */
+    public function registerDevice(Customer $customer, ?string $deviceId, ?string $deviceName = null, ?string $platform = null): Device
+    {
+        return $this->register($customer, $this->deviceId($deviceId), $deviceName, $platform, (int) config('hyperketab.reader.max_devices'));
+    }
+
+    /** The trimmed X-Device-Id; 422 when the app did not send one. */
+    public function deviceId(?string $deviceId): string
+    {
+        $deviceId = $deviceId !== null ? trim($deviceId) : '';
+        if ($deviceId === '') {
+            throw new ApiException('شناسه دستگاه ارسال نشده است. اپ را به‌روز کنید.', 422);
+        }
+
+        return $deviceId;
+    }
+
     private function register(Customer $customer, string $deviceId, ?string $name, ?string $platform, int $max): Device
     {
         return DB::transaction(function () use ($customer, $deviceId, $name, $platform, $max) {
@@ -79,6 +99,14 @@ class LicenceService
                 $device->update($attrs);
 
                 return $device;
+            }
+            if ($device && $this->signedInBefore($customer, $device->revoked_at)) {
+                // removed in «دستگاه‌های فعال» or by an admin: only a new sign-in on the device brings it back
+                throw new ApiException(
+                    'دسترسی این دستگاه لغو شده است. برای ادامه، دوباره وارد حساب کاربری خود شوید.',
+                    403,
+                    ['code' => 'device_revoked'],
+                );
             }
             $active = Device::where('customer_id', $customer->id)->active()->count();
             if ($active >= $max) {
@@ -96,6 +124,14 @@ class LicenceService
 
             return Device::create(['customer_id' => $customer->id, 'device_id' => $deviceId] + $attrs);
         });
+    }
+
+    /** Was the current bearer token issued before $time? (unknown → no) */
+    private function signedInBefore(Customer $customer, DateTimeInterface $time): bool
+    {
+        $issued = $customer->currentAccessToken()?->created_at ?? null;
+
+        return $issued instanceof DateTimeInterface && $issued < $time;
     }
 
     private function maskEmail(?string $email): string

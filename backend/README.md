@@ -7,11 +7,13 @@ customers sign in with the same mobile/email as on the site, and there is **one 
 | Part | Where |
 |---|---|
 | Admin panel (`/admin`, role `super`) | `app/Filament/Admin`, shared resources in `app/Filament/Shared` |
-| Content panel (`/content`, roles `super`/`content`) | books, editions, encrypted ebook/sample upload, audio chapters, categories |
+| Content panel (`/content`, roles `super`/`content`) | books, editions, encrypted ebook/sample upload, audio chapters + free audio sample, categories |
 | App API (`/api/v1`, Sanctum tokens) | `routes/api.php`, `app/Http/Controllers/Api/V1` |
 | Shipping: printing/packaging tiers, methods, free-shipping offers | `app/Services/ShippingCalculator.php` (same rules as the app's `src/data/shipping.ts`) |
 | Website links | `app/Services/WordPress`, `Wallet/TeraWallet{Api,Db}`, `WooCommerce/Client`, `Payments/Zibal` |
 | Secure reader files | `app/Services/ReaderCrypto.php`, `LicenceService.php` |
+| Audiobooks (signed 6 h stream URLs, Range/206) | `app/Services/AudioService.php`, `GET /api/v1/audio/{book}` |
+| Coupon usage counted on the website | `app/Services/WordPress/CouponUsage.php` (from `OrderService::markPaid`) |
 
 PHP runs in Docker, no local install needed:
 

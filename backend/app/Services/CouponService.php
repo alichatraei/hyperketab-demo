@@ -3,10 +3,15 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Models\Customer;
+use App\Models\Order;
 use App\Services\WooCommerce\Client as WooCommerce;
+use App\Services\WordPress\CouponUsage;
 use App\Support\Digits;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Discount codes are WooCommerce coupons on the website. They are mapped to the app's Coupon type
@@ -16,10 +21,14 @@ use Illuminate\Support\Str;
  */
 class CouponService
 {
-    public function __construct(private readonly WooCommerce $woo) {}
+    public function __construct(private readonly WooCommerce $woo, private readonly CouponUsage $usage) {}
 
-    /** @return array{code:string,title:string,percent?:float,amount?:int,max?:int,min?:int,format?:string,expires:int} */
-    public function find(string $code, ?string $customerEmail = null): array
+    /**
+     * Validates the code like WooCommerce (usage limit, per-user limit, e-mail restrictions) and maps it.
+     *
+     * @return array{code:string,title:string,percent?:float,amount?:int,max?:int,min?:int,format?:string,expires:int}
+     */
+    public function find(string $code, ?Customer $customer = null): array
     {
         $code = Str::upper(trim(Digits::latin($code)));
         if ($code === '') {
@@ -29,12 +38,18 @@ class CouponService
         if (! $wc) {
             throw new ApiException('کد تخفیف معتبر نیست.');
         }
+        // paid app orders whose use is not on the website yet (recording failed, retried by hk:push-woo-orders)
+        $unrecorded = fn () => Order::where('coupon', $code)->whereNotNull('paid_at')->whereNull('coupon_recorded_at');
         $limit = (int) ($wc['usage_limit'] ?? 0);
-        if ($limit > 0 && (int) ($wc['usage_count'] ?? 0) >= $limit) {
+        if ($limit > 0 && (int) ($wc['usage_count'] ?? 0) + $unrecorded()->count() >= $limit) {
             throw new ApiException('ظرفیت استفاده از این کد تخفیف تمام شده است.');
         }
+        $perUser = (int) ($wc['usage_limit_per_user'] ?? 0);
+        if ($perUser > 0 && $customer && $this->usesBy($code, $wc, $customer) + $unrecorded()->where('customer_id', $customer->id)->count() >= $perUser) {
+            throw new ApiException($perUser === 1 ? 'شما قبلاً از این کد تخفیف استفاده کرده‌اید.' : 'سقف استفاده شما از این کد تخفیف پر شده است.');
+        }
         $emails = array_map('strtolower', (array) ($wc['email_restrictions'] ?? []));
-        if ($emails && ! in_array(strtolower((string) $customerEmail), $emails, true)) {
+        if ($emails && ! in_array(strtolower((string) $customer?->email), $emails, true)) {
             throw new ApiException('این کد تخفیف برای حساب شما نیست.');
         }
 
@@ -66,6 +81,21 @@ class CouponService
         $coupon['expires'] = ($expires ?? now()->addYear())->getTimestampMs();
 
         return $coupon;
+    }
+
+    /** `_used_by` rows of this customer on the website (as WooCommerce counts them); REST `used_by` if the DB is unreachable. */
+    private function usesBy(string $code, array $wc, Customer $customer): int
+    {
+        try {
+            $id = $this->usage->couponId($code);
+
+            return $id ? $this->usage->usesBy($id, $customer->wp_user_id ? (int) $customer->wp_user_id : null, $customer->email) : 0;
+        } catch (Throwable $e) {
+            Log::warning('Coupon per-user usage lookup on the website DB failed', ['coupon' => $code, 'error' => $e->getMessage()]);
+            $mine = CouponUsage::usedByValues($customer->wp_user_id ? (int) $customer->wp_user_id : null, $customer->email);
+
+            return collect((array) ($wc['used_by'] ?? []))->filter(fn ($v) => in_array(mb_strtolower(trim((string) $v)), $mine, true))->count();
+        }
     }
 
     /**

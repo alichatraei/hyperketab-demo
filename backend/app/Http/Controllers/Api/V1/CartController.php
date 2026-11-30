@@ -18,7 +18,7 @@ class CartController extends Controller
             'lines.*.format' => ['required', 'in:ebook,audio,print'],
             'lines.*.amount' => ['required', 'integer', 'min:0'],
         ]);
-        $coupon = $coupons->find($data['code'], $request->user()?->email);
+        $coupon = $coupons->find($data['code'], $request->user());
         $off = $coupons->discount($coupon, array_map(fn ($l) => ['format' => $l['format'], 'amount' => (int) $l['amount']], $data['lines']));
 
         return response()->json(['coupon' => $coupon, 'off' => $off]);

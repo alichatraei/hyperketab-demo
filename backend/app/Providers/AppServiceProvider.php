@@ -48,5 +48,7 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('licence', fn (Request $r) => Limit::perMinute(30)->by('lic:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
         RateLimiter::for('coupon', fn (Request $r) => Limit::perMinute(10)->by('coupon:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
+        // signed audio streams: players send many Range requests (seek, buffering); keyed by the URL, not the IP (CGNAT)
+        RateLimiter::for('audio-file', fn (Request $r) => Limit::perMinute(300)->by('audio:'.($r->query('signature') ?: $r->ip())));
     }
 }

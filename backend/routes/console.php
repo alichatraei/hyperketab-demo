@@ -7,7 +7,8 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// paid app orders the website did not receive at payment time (WooCommerce unreachable)
+// paid app orders the website did not receive at payment time (WooCommerce unreachable), and their coupon usage
+// counts when the website database refused the write
 \Illuminate\Support\Facades\Schedule::command('hk:push-woo-orders')->everyTenMinutes()->withoutOverlapping();
 
 // Zibal payments whose callback never arrived or failed half-way: verify again and fulfil once

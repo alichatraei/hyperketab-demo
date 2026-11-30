@@ -49,7 +49,8 @@ async function http<T>(method: Method, path: string, body?: unknown): Promise<T>
     throw new ApiError('اتصال به اینترنت برقرار نیست. دوباره تلاش کنید.');
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && token) onUnauthorized?.();
+  // signed out elsewhere, or this device was removed from the account → sign in again
+  if (token && (res.status === 401 || (res.status === 403 && (data as any)?.code === 'device_revoked'))) onUnauthorized?.();
   if (!res.ok) throw new ApiError((data as any)?.message || 'خطایی رخ داد. دوباره تلاش کنید.', res.status);
   return data as T;
 }
@@ -62,6 +63,15 @@ const wait = (ms = 600) => new Promise((r) => setTimeout(r, ms));
 const rid = () => Math.random().toString(36).slice(2, 10);
 
 export type ApiUser = { id: string; name: string; phone?: string | null; email?: string | null };
+
+export type AudioPlaylistData = {
+  owned: boolean;
+  /** free-sample length in seconds (non-owners) */
+  sampleSec: number | null;
+  /** the chapter URLs stop working after this (ms) — fetch again */
+  expiresAt: number;
+  chapters: { n: number; title: string; sec: number; url: string }[];
+};
 
 /** What the checkout sends; the server ignores client prices and recomputes everything. */
 export type OrderPayload = {
@@ -220,6 +230,11 @@ export const api = {
   async removeDevice(id: string): Promise<void> { await http('DELETE', `/devices/${id}`); },
   /** POST /license/{book} — the reader's licence (full key for owners, sample key otherwise) */
   async licence(bookId: string, sample = false): Promise<Record<string, unknown>> { return http('POST', `/license/${bookId}`, { sample }); },
+  /**
+   * GET /audio/{book} — the audiobook as signed, short-lived chapter URLs (owners), or only the free
+   * sample (everyone else). The player streams them directly; no token in the URL.
+   */
+  async audio(bookId: string): Promise<AudioPlaylistData> { return http('GET', `/audio/${bookId}`); },
   /** GET /files/{book} — the encrypted envelope (raw JSON text, handed to the reader as-is) */
   async bookFile(bookId: string, sample = false): Promise<string> {
     const res = await fetch(`${API.base}/files/${bookId}${sample ? '?sample=1' : ''}`, {

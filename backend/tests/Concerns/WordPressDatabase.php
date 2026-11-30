@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * An in-memory sqlite 'wordpress' connection with the website tables the app reads/writes
- * (users, usermeta, TeraWallet ledger, products and terms), for tests.
+ * (users, usermeta, TeraWallet ledger, products, coupons and terms), for tests.
  */
 trait WordPressDatabase
 {
@@ -55,6 +55,18 @@ trait WordPressDatabase
             'blog_id' => 1, 'user_id' => $userId, 'type' => $type, 'category' => 'other', 'amount' => $amount,
             'currency' => 'IRT', 'details' => 'website', 'deleted' => $deleted, 'date' => now('Asia/Tehran')->format('Y-m-d H:i:s'), 'created_by' => 1,
         ]);
+    }
+
+    /** A WooCommerce coupon on the website (shop_coupon post + postmeta); returns its post ID. */
+    protected function wpCoupon(string $code, array $meta = []): int
+    {
+        return \Database\Seeders\Dev\WordPressSchema::coupon($this->wp(), $code, $meta);
+    }
+
+    /** A coupon's postmeta values for one key (e.g. usage_count, _used_by). */
+    protected function couponMeta(int $couponId, string $key): array
+    {
+        return $this->wp()->table('wp_postmeta')->where('post_id', $couponId)->where('meta_key', $key)->orderBy('meta_id')->pluck('meta_value')->map(fn ($v) => (string) $v)->all();
     }
 
     protected function usermeta(int $userId, string $key): ?string

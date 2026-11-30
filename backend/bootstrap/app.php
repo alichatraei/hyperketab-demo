@@ -12,6 +12,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -49,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 $e instanceof AuthorizationException => $json('اجازه این کار را ندارید.', 403),
                 $e instanceof ThrottleRequestsException => $json('تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.', 429, [])->withHeaders($e->getHeaders()),
                 $e instanceof ModelNotFoundException, $e instanceof NotFoundHttpException => $json('موردی پیدا نشد.', 404),
+                $e instanceof InvalidSignatureException => $json('لینک فایل منقضی شده یا نامعتبر است. دوباره تلاش کنید.', 403, ['code' => 'link_expired']),
                 $e instanceof HttpExceptionInterface => $json(match ($e->getStatusCode()) {
                     403 => 'اجازه این کار را ندارید.',
                     405 => 'این درخواست پشتیبانی نمی‌شود.',

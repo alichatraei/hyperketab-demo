@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AudioController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CartController;
 use App\Http\Controllers\Api\V1\CatalogController;
@@ -45,6 +46,7 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
 
         Route::post('license/{book}', [ReaderController::class, 'licence'])->whereNumber('book')->middleware('throttle:licence')->name('license');
         Route::get('files/{book}', [ReaderController::class, 'file'])->whereNumber('book')->name('files');
+        Route::get('audio/{book}', [AudioController::class, 'show'])->whereNumber('book')->middleware('throttle:licence')->name('audio');
         Route::get('devices', [ReaderController::class, 'devices'])->name('devices');
         Route::delete('devices/{id}', [ReaderController::class, 'removeDevice'])->whereNumber('id')->name('devices.destroy');
 
@@ -58,4 +60,11 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
 
         Route::post('support/tickets', [SupportController::class, 'store'])->name('support.tickets');
     });
+});
+
+// Audiobook files for the app's player. No bearer token (audio players cannot always send headers): the URL is the
+// permission — signed over the path, valid 6 hours, handed out by GET /audio/{book}. Range requests → 206.
+Route::prefix('v1')->middleware(['signed:relative', 'throttle:audio-file'])->group(function () {
+    Route::get('audio-files/{chapter}', [AudioController::class, 'chapter'])->whereNumber('chapter')->name('audio.chapter');
+    Route::get('audio-sample/{format}', [AudioController::class, 'sample'])->whereNumber('format')->name('audio.sample');
 });

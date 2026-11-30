@@ -57,7 +57,15 @@
           }
         }
       ],
-      "./plugins/with-native-reader"
+      "./plugins/with-native-reader",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ]
     ],
     "extra": {}
   }

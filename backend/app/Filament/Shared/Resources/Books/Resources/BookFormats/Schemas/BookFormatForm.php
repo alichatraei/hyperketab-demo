@@ -4,6 +4,7 @@ namespace App\Filament\Shared\Resources\Books\Resources\BookFormats\Schemas;
 
 use App\Filament\Support\Fa;
 use App\Models\BookFormat;
+use App\Services\AudioService;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -20,12 +21,18 @@ use Livewire\Component;
 /**
  * Format form. Ebook files are NOT stored by Filament (storeFiles(false)): the pages hand the temporary
  * upload to ReaderCrypto, which writes only the encrypted envelope, then delete it (HandlesFormatFiles).
+ * The audio edition's free sample is stored the same way (not encrypted) at audio/{book_id}/sample.<ext>
+ * on the private disk; the API streams it through signed URLs.
  */
 class BookFormatForm
 {
     public const EBOOK_MAX_KB = 102400;   // ~100 MB
 
     public const SAMPLE_MAX_KB = 20480;   // 20 MB
+
+    public const AUDIO_SAMPLE_MAX_KB = 30720;   // 30 MB
+
+    public const AUDIO_SAMPLE_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg'];
 
     public static function configure(Schema $schema): Schema
     {
@@ -141,13 +148,28 @@ class BookFormatForm
                             ->disabled(fn (?BookFormat $record): bool => (bool) $record?->chapters()->exists())
                             ->helperText(fn (mixed $state): string => (filled($state) ? 'برابر '.Fa::duration($state).' — ' : '').'پس از افزودن فصل‌ها، از جمع مدت فصل‌ها حساب می‌شود.'),
                         TextInput::make('sample_sec')
-                            ->label('مدت نمونه رایگان (ثانیه)')
+                            ->label('مدت نمونه (ثانیه)')
                             ->numeric()
                             ->integer()
                             ->minValue(0)
                             ->default(300)
                             ->required()
-                            ->helperText('بخش ابتدایی فصل اول که بدون خرید پخش می‌شود.'),
+                            ->live(onBlur: true)
+                            ->helperText(fn (mixed $state): string => (filled($state) ? 'برابر '.Fa::duration($state).' — ' : '').'طول فایل نمونه صوتی؛ اپ همین را به‌عنوان مدت نمونه رایگان نشان می‌دهد.'),
+                        TextEntry::make('audio_sample_status')
+                            ->label('نمونه صوتی رایگان')
+                            ->state(fn (?BookFormat $record): string => self::audioSampleStatus($record))
+                            ->badge()
+                            ->color(fn (?BookFormat $record): string => $record?->sample_path ? 'success' : 'gray')
+                            ->icon(fn (?BookFormat $record) => $record?->sample_path ? Heroicon::OutlinedSpeakerWave : null),
+                        FileUpload::make('audio_sample_upload')
+                            ->label(fn (?BookFormat $record): string => $record?->sample_path ? 'جایگزینی نمونه صوتی رایگان' : 'نمونه صوتی رایگان (اختیاری)')
+                            ->storeFiles(false)
+                            ->acceptedFileTypes(['audio/*', 'application/ogg', 'video/mp4'])
+                            ->rule('extensions:'.implode(',', self::AUDIO_SAMPLE_EXTENSIONS))
+                            ->maxSize(self::AUDIO_SAMPLE_MAX_KB)
+                            ->previewable(false)
+                            ->helperText('MP3، M4A، AAC یا OGG، حداکثر ۳۰ مگابایت. بدون خرید پخش می‌شود؛ فایل‌های فصل‌ها فقط به خریداران می‌رسد.'),
                         Text::make(fn (string $operation): string => $operation === 'create'
                             ? 'پس از ذخیره، فصل‌های صوتی را در همین صفحه اضافه کنید.'
                             : 'فصل‌ها و فایل‌های صوتی در بخش «فصل‌های صوتی» پایین همین صفحه مدیریت می‌شوند.')
@@ -164,6 +186,16 @@ class BookFormatForm
         }
 
         return 'فایل رمزنگاری شد · '.Fa::megabytes($record->file_size).' · '.strtoupper((string) $record->file_kind);
+    }
+
+    public static function audioSampleStatus(?BookFormat $record): string
+    {
+        if (! $record?->sample_path) {
+            return 'بدون نمونه صوتی';
+        }
+        $size = rescue(fn () => AudioService::disk()->size($record->sample_path), null, false);
+
+        return 'نمونه صوتی بارگذاری شد'.($size ? ' · '.Fa::megabytes($size) : '').' · '.strtoupper(pathinfo($record->sample_path, PATHINFO_EXTENSION));
     }
 
     /** @return array<string, string> types this book does not have yet (plus the record's own type) */
