@@ -69,4 +69,7 @@ return [
 
     // where the app goes back to after a gateway payment
     'app_return_url' => env('APP_RETURN_URL', 'hyperketab://pay/result'),
+    // …and for payments started from the web app (PWA). The query string is appended, so it may
+    // already have one, e.g. https://app.hyperketab.com/?pay=result. Empty = use app_return_url.
+    'web_return_url' => env('WEB_RETURN_URL'),
 ];

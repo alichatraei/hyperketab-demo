@@ -37,6 +37,7 @@ class OrderController extends Controller
             'address.postal' => ['nullable', 'string', 'max:20'],
             'pay' => ['required', 'in:wallet,gateway'],
             'expected.total' => ['nullable', 'integer', 'min:0'],
+            'return_to' => ['nullable', 'in:app,web'],
         ]);
         $address = isset($data['address']) ? collect($data['address'])->only(['title', 'receiver', 'phone', 'province', 'city', 'line', 'plaque', 'unit', 'postal'])->all() : null;
 
@@ -48,6 +49,7 @@ class OrderController extends Controller
             $address,
             $data['pay'],
             isset($data['expected']['total']) ? (int) $data['expected']['total'] : null,
+            $data['return_to'] ?? null,
         );
 
         return response()->json([

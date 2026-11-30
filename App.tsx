@@ -133,8 +133,25 @@ const linking: LinkingOptions<RootStack> = {
   },
 };
 
+// Web: the bank returns the browser to WEB_RETURN_URL (…/?pay=result&ok=1&kind=order|topup&order=…&amount=…&ref=…).
+// Open the payment result once, then drop the query so a reload doesn't show it again.
+function webPayReturn(): InitialState | undefined {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+  const q = new URLSearchParams(window.location.search);
+  if (q.get('pay') !== 'result') return undefined;
+  const params = {
+    ok: q.get('ok') === '1',
+    kind: q.get('kind') === 'topup' ? 'wallet' : 'order',
+    orderId: q.get('order') ?? undefined,
+    amount: Number(q.get('amount')) || 0,
+    ref: q.get('ref') ?? undefined,
+  };
+  try { window.history.replaceState(null, '', window.location.pathname); } catch {}
+  return { index: 1, routes: [{ name: 'Tabs' }, { name: 'PayResult', params }] } as InitialState;
+}
+
 // Kept outside React so a theme switch (which remounts the navigator) restores the same screen.
-let lastNavState: InitialState | undefined;
+let lastNavState: InitialState | undefined = webPayReturn();
 
 function Root() {
   const { hydrated, settings } = useStore();

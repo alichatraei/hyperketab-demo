@@ -21,9 +21,9 @@ class PaymentService
     ) {}
 
     /** @return array{payment: Payment, paymentUrl: string} */
-    public function startTopup(Customer $customer, int $amount): array
+    public function startTopup(Customer $customer, int $amount, ?string $returnTo = null): array
     {
-        $payment = Payment::create(['customer_id' => $customer->id, 'kind' => 'topup', 'amount' => $amount, 'gateway' => 'zibal', 'status' => 'pending']);
+        $payment = Payment::create(['customer_id' => $customer->id, 'kind' => 'topup', 'amount' => $amount, 'gateway' => 'zibal', 'status' => 'pending', 'return_to' => $returnTo]);
         try {
             $trackId = $this->zibal->request($amount, $this->orders->callbackUrl(), 'TOPUP-'.$payment->id, $customer->phone, 'افزایش موجودی کیف پول');
         } catch (RuntimeException $e) {
@@ -45,7 +45,7 @@ class PaymentService
     {
         $payment = Payment::where('gateway', 'zibal')->where('track_id', $trackId)->first();
         if (! $payment) {
-            return ['ok' => false, 'kind' => null, 'order' => null, 'amount' => 0, 'ref' => null];
+            return ['ok' => false, 'kind' => null, 'order' => null, 'amount' => 0, 'ref' => null, 'return_to' => null];
         }
 
         return DB::transaction(function () use ($payment, $success) {
@@ -97,6 +97,6 @@ class PaymentService
 
     private function result(Payment $p, bool $ok): array
     {
-        return ['ok' => $ok, 'kind' => $p->kind, 'order' => $p->order?->number, 'amount' => (int) $p->amount, 'ref' => $p->ref_number];
+        return ['ok' => $ok, 'kind' => $p->kind, 'order' => $p->order?->number, 'amount' => (int) $p->amount, 'ref' => $p->ref_number, 'return_to' => $p->return_to];
     }
 }

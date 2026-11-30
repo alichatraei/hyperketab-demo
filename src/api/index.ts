@@ -3,6 +3,7 @@
 // Live mode: set `extra.api = { base: 'https://api.hyperketab.com/api/v1', mock: false }` in app.json —
 // the Laravel backend in backend/ (its routes/api.php is the contract).
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { Book, COUPONS, Coupon, FormatKey } from '../data/books';
 import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
 import { Category, deviceName, getDeviceId, platformName, toBook, toCategory, toTxn, unwrap, WalletTxn } from './live';
@@ -186,6 +187,8 @@ export const api = {
         address: payload.address ? { ...payload.address, id: undefined } : undefined,
         pay: payload.pay,
         expected: payload.expected,
+        // where the bank sends the customer back: the native app's deep link or the web app
+        return_to: Platform.OS === 'web' ? 'web' : 'app',
       });
     }
     await wait(500);
@@ -195,7 +198,7 @@ export const api = {
   /** POST /wallet/topup → Zibal payment URL; the TeraWallet balance is credited after the bank confirms */
   async topUp(amount: number): Promise<{ ref: string; paymentUrl?: string }> {
     if (amount < 10000) throw new ApiError('حداقل مبلغ افزایش موجودی ۱۰ هزار تومان است.');
-    if (!API.mock) return http('POST', '/wallet/topup', { amount });
+    if (!API.mock) return http('POST', '/wallet/topup', { amount, return_to: Platform.OS === 'web' ? 'web' : 'app' });
     await wait(500);
     return { ref: rid().toUpperCase() };
   },

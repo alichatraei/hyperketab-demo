@@ -45,7 +45,7 @@ class OrderService
      * @param  array<string,mixed>|null  $address  {receiver, phone, province, city, line, plaque, unit, postal, title}
      * @return array{order: Order, paymentUrl: ?string}
      */
-    public function create(Customer $customer, array $items, ?string $coupon, ?string $shipMethod, ?array $address, string $pay, ?int $expectedTotal = null): array
+    public function create(Customer $customer, array $items, ?string $coupon, ?string $shipMethod, ?array $address, string $pay, ?int $expectedTotal = null, ?string $returnTo = null): array
     {
         $totals = $this->quote($customer, $items, $coupon, $shipMethod, $address);
         if ($expectedTotal !== null && $expectedTotal !== $totals['total']) {
@@ -96,7 +96,7 @@ class OrderService
             return ['order' => $this->markPaid($order), 'paymentUrl' => null];
         }
 
-        $payment = Payment::create(['customer_id' => $customer->id, 'kind' => 'order', 'order_id' => $order->id, 'amount' => $order->total, 'gateway' => 'zibal', 'status' => 'pending']);
+        $payment = Payment::create(['customer_id' => $customer->id, 'kind' => 'order', 'order_id' => $order->id, 'amount' => $order->total, 'gateway' => 'zibal', 'status' => 'pending', 'return_to' => $returnTo]);
         try {
             $trackId = $this->zibal->request($order->total, $this->callbackUrl(), $order->number, $customer->phone, "سفارش {$order->number}");
         } catch (RuntimeException $e) {

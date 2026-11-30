@@ -93,7 +93,7 @@ export function PayResultScreen({ navigation, route }: ScreenProps<'PayResult'>)
               ? `${price(amount)} تومان به کیف پول شما اضافه شد. موجودی فعلی: ${price(wallet)} تومان`
               : hasPrint && hasDigital ? 'کتاب‌های دیجیتال در کتابخانه شما هستند و کتاب‌های چاپی به‌زودی ارسال می‌شوند.'
                 : hasPrint ? 'سفارش ثبت شد و کتاب‌ها به‌زودی ارسال می‌شوند.' : 'کتاب‌ها به کتابخانه شما اضافه شدند.'
-            : 'مبلغی از حساب شما کم نشد. اگر کم شده باشد، تا ۷۲ ساعت به حساب برمی‌گردد. سبد خرید شما دست‌نخورده باقی مانده است.'}
+            : `مبلغی از حساب شما کم نشد. اگر کم شده باشد، تا ۷۲ ساعت به حساب برمی‌گردد.${kind === 'wallet' ? ' موجودی کیف پول تغییری نکرد.' : ' سبد خرید شما دست‌نخورده باقی مانده است.'}`}
         </T>
         <Card style={{ alignSelf: 'stretch', gap: 10, marginTop: 8 }}>
           <View style={[s.row, { justifyContent: 'space-between' }]}><T color={colors.text2}>مبلغ</T><T w="bold">{price(amount)} تومان</T></View>

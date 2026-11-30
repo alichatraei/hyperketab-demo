@@ -34,11 +34,11 @@ class WalletController extends Controller
     {
         $min = (int) config('hyperketab.wallet.topup_min');
         $max = (int) config('hyperketab.wallet.topup_max');
-        $data = $request->validate(['amount' => ['required', 'integer', "min:{$min}", "max:{$max}"]], [
+        $data = $request->validate(['amount' => ['required', 'integer', "min:{$min}", "max:{$max}"], 'return_to' => ['nullable', 'in:app,web']], [
             'amount.min' => 'حداقل مبلغ افزایش موجودی '.Digits::persian(number_format($min, 0, '', '٬')).' تومان است.',
             'amount.max' => 'حداکثر مبلغ افزایش موجودی '.Digits::persian(number_format($max, 0, '', '٬')).' تومان است.',
         ]);
-        $r = $payments->startTopup($request->user(), (int) $data['amount']);
+        $r = $payments->startTopup($request->user(), (int) $data['amount'], $data['return_to'] ?? null);
 
         return response()->json(['paymentUrl' => $r['paymentUrl'], 'ref' => (string) $r['payment']->id], 201);
     }

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Payment extends Model
 {
-    protected $fillable = ['customer_id', 'kind', 'order_id', 'amount', 'gateway', 'track_id', 'ref_number', 'card', 'status', 'payload', 'verified_at'];
+    protected $fillable = ['customer_id', 'kind', 'order_id', 'amount', 'gateway', 'track_id', 'ref_number', 'card', 'status', 'payload', 'verified_at', 'return_to'];
 
     protected $casts = ['payload' => 'array', 'verified_at' => 'datetime'];
 
