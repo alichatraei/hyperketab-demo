@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Book, BOOKS, byId, COUPONS, FormatKey, formatOf, setCatalog } from '../data/books';
 import { api, API, ApiUser, couponDiscount, ServerOrder, setOnUnauthorized, setToken } from '../api';
 import { toBook } from '../api/live';
+import { removeAllAudiobooks, removeAudiobook } from '../audio/offline';
 import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
 
 export type CartItem = { bookId: string; format: FormatKey; qty: number };
@@ -175,7 +176,8 @@ type Store = Persisted & {
   deleteAddress: (id: string) => void;
   setDefaultAddress: (id: string) => void;
   markRead: (id?: string) => void;
-  addDownload: (bookId: string, format: 'ebook' | 'audio') => void;
+  /** mb: the real size when known (live audio downloads) */
+  addDownload: (bookId: string, format: 'ebook' | 'audio', mb?: number) => void;
   removeDownload: (bookId: string, format: 'ebook' | 'audio') => void;
   renewDownloads: () => void;
   removeDevice: (id: string) => void;
@@ -252,7 +254,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { setToken(st.user?.token ?? null); }, [st.user]);
   useEffect(() => {
-    setOnUnauthorized(() => setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [] })));
+    // signed out by the server (password changed, device removed): the downloads go with the session
+    setOnUnauthorized(() => { removeAllAudiobooks(); setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [] })); });
     return () => setOnUnauthorized(null);
   }, []);
 
@@ -388,7 +391,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         devices: s.devices.length ? s.devices : [{ id: 'd1', name: 'این دستگاه', at: now(), current: true }],
       })),
       signOut: () => {
-        if (!API.mock) { api.logout(); up(() => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [] })); return; }
+        if (!API.mock) {
+          api.logout();
+          removeAllAudiobooks(); // downloaded audiobooks belong to this account only
+          up(() => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [] }));
+          return;
+        }
         up(() => ({ user: null, coupon: null }));
       },
       updateUser: (p) => up((s) => ({ user: s.user ? { ...s.user, ...p } : s.user })),
@@ -451,13 +459,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }),
       setDefaultAddress: (id) => up(() => ({ defaultAddress: id })),
       markRead: (id) => up((s) => ({ notifs: s.notifs.map((n) => (!id || n.id === id ? { ...n, read: true } : n)) })),
-      addDownload: (bookId, format) => up((s) => {
+      addDownload: (bookId, format, realMb) => up((s) => {
         if (s.downloads.some((d) => d.bookId === bookId && d.format === format)) return {};
         const b = byId(bookId);
-        const mb = format === 'audio' ? Math.round((b.audioMinutes ?? 120) * 0.47) : Math.max(3, Math.round((b.pages ?? 200) / 9));
+        const mb = realMb ?? (format === 'audio' ? Math.round((b.audioMinutes ?? 120) * 0.47) : Math.max(3, Math.round((b.pages ?? 200) / 9)));
         return { downloads: [{ bookId, format, mb, at: now(), expires: now() + 30 * DAY }, ...s.downloads] };
       }),
-      removeDownload: (bookId, format) => up((s) => ({ downloads: s.downloads.filter((d) => !(d.bookId === bookId && d.format === format)) })),
+      removeDownload: (bookId, format) => {
+        if (format === 'audio' && !API.mock) removeAudiobook(bookId);
+        up((s) => ({ downloads: s.downloads.filter((d) => !(d.bookId === bookId && d.format === format)) }));
+      },
       renewDownloads: () => up((s) => ({ downloads: s.downloads.map((d) => ({ ...d, expires: now() + 30 * DAY })) })),
       removeDevice: (id) => {
         up((s) => ({ devices: s.devices.filter((d) => d.id !== id || d.current) }));

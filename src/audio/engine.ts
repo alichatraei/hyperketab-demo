@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioPlaylist, setAudioModeAsync, useAudioPlaylist, useAudioPlaylistStatus } from 'expo-audio';
 import { api, API, ApiError, AudioPlaylistData } from '../api';
+import { offlineBook, offlinePlaylist } from './offline';
 
 export type EngineChapter = { n: number; title: string; sec: number; start: number };
 
@@ -23,6 +24,8 @@ export type EngineArgs = {
   stopAtChapterEnd: boolean;
   /** called when playback paused itself at a chapter end */
   onChapterStop: () => void;
+  /** live: a downloaded copy may be played without a connection (its offline period hasn't ended) */
+  offlineAllowed?: boolean;
 };
 
 export type Engine = {
@@ -77,7 +80,7 @@ function locateIn(starts: number[], sec: number) {
   return { index: i, off: Math.max(0, sec - (starts[i] ?? 0)) };
 }
 
-function useServerEngine({ bookId, title, artist, artwork, startPos, stopAtChapterEnd, onChapterStop }: EngineArgs): Engine {
+function useServerEngine({ bookId, title, artist, artwork, startPos, stopAtChapterEnd, onChapterStop, offlineAllowed }: EngineArgs): Engine {
   const playlist = useAudioPlaylist({ updateInterval: 500 });
   const status = useAudioPlaylistStatus(playlist);
   const [data, setData] = useState<AudioPlaylistData | null>(null);
@@ -92,7 +95,8 @@ function useServerEngine({ bookId, title, artist, artwork, startPos, stopAtChapt
   const lastPos = useRef(startPos);
   const stopCb = useRef(onChapterStop);
   const stopAtEnd = useRef(stopAtChapterEnd);
-  useEffect(() => { stopCb.current = onChapterStop; stopAtEnd.current = stopAtChapterEnd; });
+  const offlineOk = useRef(!!offlineAllowed);
+  useEffect(() => { stopCb.current = onChapterStop; stopAtEnd.current = stopAtChapterEnd; offlineOk.current = !!offlineAllowed; });
 
   // starts of the server's tracks on the book's timeline
   const starts = useMemo(() => (data ? startsOf(data) : []), [data]);
@@ -105,18 +109,29 @@ function useServerEngine({ bookId, title, artist, artwork, startPos, stopAtChapt
   // 2) signed chapter URLs from the server (again when they expire or on retry)
   useEffect(() => {
     let on = true;
+    const use = (d: AudioPlaylistData) => {
+      // resume where the listener was (a sample never goes past its end)
+      const at = d.owned ? lastPos.current : Math.min(lastPos.current, d.sampleSec ?? 0);
+      pending.current = locateIn(startsOf(d), at);
+      setHeldPos(at);
+      setSeeking(true);
+      setError(null);
+      setData(d);
+    };
     api.audio(bookId)
       .then((d) => {
         if (!on) return;
-        // resume where the listener was (a sample never goes past its end)
-        const at = d.owned ? lastPos.current : Math.min(lastPos.current, d.sampleSec ?? 0);
-        pending.current = locateIn(startsOf(d), at);
-        setHeldPos(at);
-        setSeeking(true);
-        setError(null);
-        setData(d);
+        // the server confirmed ownership: play the downloaded files where we have them (no data use)
+        const local = d.owned ? offlineBook(bookId) : null;
+        use(local ? { ...d, chapters: d.chapters.map((c) => ({ ...c, url: local.chapters.find((x) => x.n === c.n)?.uri ?? c.url })) } : d);
       })
-      .catch((e) => { if (on) setError(e instanceof ApiError ? e.message : 'دریافت فایل صوتی ممکن نشد.'); });
+      .catch((e) => {
+        if (!on) return;
+        // no connection (or server down): a still-valid downloaded copy plays offline
+        const local = offlineOk.current && !(e instanceof ApiError && e.status >= 400 && e.status < 500) ? offlineBook(bookId) : null;
+        if (local) use(offlinePlaylist(local));
+        else setError(e instanceof ApiError ? e.message : 'دریافت فایل صوتی ممکن نشد.');
+      });
     return () => { on = false; };
   }, [bookId, attempt]);
 

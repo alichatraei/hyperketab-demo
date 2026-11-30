@@ -71,7 +71,8 @@ export type AudioPlaylistData = {
   sampleSec: number | null;
   /** the chapter URLs stop working after this (ms) — fetch again */
   expiresAt: number;
-  chapters: { n: number; title: string; sec: number; url: string }[];
+  /** ext: the file's audio type, for offline copies */
+  chapters: { n: number; title: string; sec: number; url: string; ext?: string }[];
 };
 
 /** What the checkout sends; the server ignores client prices and recomputes everything. */

@@ -53,6 +53,7 @@ class AudioTest extends ApiTestCase
         $res->assertJsonPath('owned', true)->assertJsonPath('sampleSec', null)->assertJsonCount(3, 'chapters');
         $this->assertEqualsWithDelta(now()->addHours(6)->getTimestampMs(), $res->json('expiresAt'), 2000);
         $chapters = $res->json('chapters');
+        $this->assertContains($chapters[0]['ext'], ['mp3', 'm4a', 'mp4', 'aac', 'ogg', 'wav'], 'chapters carry a file extension for offline copies');
         $this->assertSame([1, 2, 3], array_column($chapters, 'n'));
         $this->assertSame(['فصل اول', 'فصل دوم', 'فصل سوم'], array_column($chapters, 'title')); // sort order
         $this->assertSame([901, 902, 903], array_column($chapters, 'sec'));

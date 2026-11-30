@@ -82,6 +82,8 @@ class AudioService
                 'title' => $c->title,
                 'sec' => (int) $c->duration_sec,
                 'url' => $this->signedUrl('audio.chapter', ['chapter' => $c->id], $expires),
+                // for offline copies on the phone (iOS players need a real audio extension)
+                'ext' => self::ext($c->file_path),
             ])->all(),
         ];
     }
@@ -103,8 +105,16 @@ class AudioService
                 'title' => 'نمونه رایگان',
                 'sec' => $sec,
                 'url' => $this->signedUrl('audio.sample', ['format' => $format->id], $expires),
+                'ext' => self::ext($format->sample_path),
             ]],
         ];
+    }
+
+    private static function ext(?string $path): string
+    {
+        $ext = strtolower(pathinfo((string) $path, PATHINFO_EXTENSION));
+
+        return in_array($ext, ['mp3', 'm4a', 'mp4', 'aac', 'ogg', 'wav'], true) ? $ext : 'mp3';
     }
 
     /** Absolute URL, signed over the path only (`signed:relative`) so http↔https or proxy host changes cannot break it. */

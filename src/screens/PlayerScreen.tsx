@@ -10,8 +10,9 @@ import { clock, colors, fa, faDate, price } from '../theme';
 import { byId, Chapter, formatOf } from '../data/books';
 import { Button, Cover, Empty, Icon, IconButton, ListRow, s, Sheet, T, useToast } from '../components/ui';
 import { useStore } from '../state/store';
-import { API } from '../api';
+import { api, API, ApiError } from '../api';
 import { usePlaybackEngine } from '../audio/engine';
+import { downloadAudiobook, OFFLINE_AUDIO } from '../audio/offline';
 import type { ScreenProps } from '../navigation';
 
 const SPEEDS = [1, 1.2, 1.5, 2, 0.8];
@@ -38,7 +39,12 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
     return [...acc, { ...c, start: prev ? prev.start + prev.sec : 0 }];
   }, []), [book]);
 
+  // a downloaded copy may play offline until its offline period ends (renewed whenever the app is online)
+  const offlineUntil = downloads.find((d) => d.bookId === book.id && d.format === 'audio')?.expires ?? 0;
+  const [dl, setDl] = useState<{ done: number; total: number } | null>(null);
+  const [openedAt] = useState(() => Date.now());
   const engine = usePlaybackEngine({
+    offlineAllowed: owned && offlineUntil > openedAt,
     bookId: book.id, title: book.title, artist: book.narrator || book.author, artwork: book.cover,
     chapters, limit: owned ? total : Math.min(SAMPLE_SEC, total), startPos,
     stopAtChapterEnd: !settings.autoNext || sleep === -1,
@@ -101,12 +107,23 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
       await Share.share({ message: `دارم «${book.title}» را در هایپر کتاب گوش می‌دهم:\n${url}`, url });
     } catch { /* cancelled */ }
   };
-  // offline audio downloads exist only in the demo build for now
-  const canDownload = API.mock;
-  const toggleDownload = () => {
+  // demo: simulated; live: the real chapter files into the app's private storage (not on the web)
+  const canDownload = API.mock || OFFLINE_AUDIO;
+  const toggleDownload = async () => {
     if (!owned) { toast('دانلود آفلاین بعد از خرید نسخه صوتی فعال می‌شود', 'lock'); return; }
-    if (downloaded) { removeDownload(book.id, 'audio'); toast('از حافظه دستگاه حذف شد', 'trash'); }
-    else { addDownload(book.id, 'audio'); toast(settings.wifiOnly ? 'دانلود با Wi‑Fi انجام شد؛ پخش آفلاین فعال است' : 'برای پخش آفلاین دانلود شد', 'download'); }
+    if (downloaded) { removeDownload(book.id, 'audio'); toast('از حافظه دستگاه حذف شد', 'trash'); return; }
+    if (API.mock) { addDownload(book.id, 'audio'); toast(settings.wifiOnly ? 'دانلود با Wi‑Fi انجام شد؛ پخش آفلاین فعال است' : 'برای پخش آفلاین دانلود شد', 'download'); return; }
+    if (dl) return;
+    setDl({ done: 0, total: 1 });
+    try {
+      const book_ = await downloadAudiobook(book.id, await api.audio(book.id), (done, total) => setDl({ done, total }));
+      addDownload(book.id, 'audio', Math.max(1, Math.round(book_.bytes / 1048576)));
+      toast('دانلود شد؛ بدون اینترنت هم پخش می‌شود', 'download');
+    } catch (e) {
+      toast(e instanceof ApiError || e instanceof Error ? e.message : 'دانلود ممکن نشد. دوباره تلاش کنید.', 'x');
+    } finally {
+      setDl(null);
+    }
   };
   const buy = () => { if (!inCart(book.id, 'audio')) add(book.id, 'audio'); navigation.navigate('Tabs', { screen: 'Cart' }); };
 
@@ -180,7 +197,10 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
         <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, paddingBottom: 26, gap: 4, marginTop: 20 }}>
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: 6 }} />
           <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <T w="extrabold" size={16}>فصل‌ها <T size={12} color={colors.text2}>({fa(chapters.length)})</T></T>
+            <View>
+              <T w="extrabold" size={16}>فصل‌ها <T size={12} color={colors.text2}>({fa(chapters.length)})</T></T>
+              {dl ? <T size={12} color={colors.text2}>در حال دانلود فصل {fa(Math.min(dl.done + 1, dl.total))} از {fa(dl.total)}…</T> : null}
+            </View>
             <View style={s.row}>
               {canDownload ? <IconButton name="download" label={downloaded ? 'حذف دانلود' : 'دانلود برای پخش آفلاین'} color={downloaded ? colors.ok : colors.ink} onPress={toggleDownload} /> : null}
               <IconButton name="bookmark" label="نشانک‌ها" badge={marks.length ? fa(marks.length) : undefined} onPress={() => setSheet('bookmarks')} />
