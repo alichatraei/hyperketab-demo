@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { colors, fa } from '../theme';
 import { Button, Chip, Field, Group, Icon, Input, ListRow, s, Sheet, T, TopBar, useToast } from '../components/ui';
 import { useStore } from '../state/store';
-import { FAQ, SUPPORT } from '../data/books';
+import { useAppConfig } from '../api/config';
 import { api, ApiError } from '../api';
 import type { ScreenProps } from '../navigation';
 
@@ -33,8 +33,15 @@ export default function SupportScreen({ navigation }: ScreenProps<'Support'>) {
       try { await Clipboard.setStringAsync(fallback); toast(`${what} کپی شد`, 'copy'); } catch { toast(fallback); }
     }
   };
-  const call = () => openUrl(`tel:${SUPPORT.phone.replace(/[^\d+]/g, '')}`, SUPPORT.phone, 'شماره پشتیبانی');
-  const mail = () => openUrl(`mailto:${SUPPORT.email}?subject=${encodeURIComponent('پشتیبانی هایپر کتاب')}`, SUPPORT.email, 'ایمیل پشتیبانی');
+  // contacts and FAQ as set in the admin panel (demo: built-in); rows without a value are hidden
+  const { support, faqOrDefault } = useAppConfig();
+  const phone = support.phone, email = support.email;
+  const call = () => phone && openUrl(`tel:${phone.replace(/[^\d+]/g, '')}`, phone, 'شماره پشتیبانی');
+  const mail = () => email && openUrl(`mailto:${email}?subject=${encodeURIComponent('پشتیبانی هایپر کتاب')}`, email, 'ایمیل پشتیبانی');
+  // full https links set in the admin panel (t.me/…, wa.me/…); anything else is not opened
+  const safeLink = (u?: string | null) => (u && /^https:\/\/[^\s]+$/i.test(u) ? u : null);
+  const telegram = safeLink(support.telegram), whatsapp = safeLink(support.whatsapp);
+  const linkLabel = (u: string) => u.replace(/^https:\/\/(www\.)?/i, '');
 
   const closeSheet = () => { if (!loading) { setSheet(false); setError(null); } };
   const send = async () => {
@@ -65,16 +72,18 @@ export default function SupportScreen({ navigation }: ScreenProps<'Support'>) {
         </View>
 
         <Group>
-          <ListRow first icon="head" label="تماس با پشتیبانی" sub={fa(SUPPORT.phone)} onPress={call} />
-          <ListRow icon="chat" label="ایمیل" sub={SUPPORT.email} onPress={mail} />
-          <ListRow icon="edit" label="ارسال تیکت" sub="پاسخ در کمتر از ۲۴ ساعت" onPress={() => setSheet(true)} />
-          <ListRow icon="clock" label="ساعت پاسخ‌گویی" sub={SUPPORT.hours} />
+          <ListRow first icon="edit" label="ارسال تیکت" sub="پاسخ در کمتر از ۲۴ ساعت" onPress={() => setSheet(true)} />
+          {phone ? <ListRow icon="head" label="تماس با پشتیبانی" sub={fa(phone)} onPress={call} /> : null}
+          {email ? <ListRow icon="chat" label="ایمیل" sub={email} onPress={mail} /> : null}
+          {telegram ? <ListRow icon="chat" label="تلگرام" sub={linkLabel(telegram)} onPress={() => openUrl(telegram, telegram, 'لینک تلگرام')} /> : null}
+          {whatsapp ? <ListRow icon="chat" label="واتس‌اپ" sub={linkLabel(whatsapp)} onPress={() => openUrl(whatsapp, whatsapp, 'لینک واتس‌اپ')} /> : null}
+          {support.hours ? <ListRow icon="clock" label="ساعت پاسخ‌گویی" sub={support.hours} /> : null}
         </Group>
 
         <View style={{ gap: 10 }}>
           <T w="extrabold" size={16}>پرسش‌های رایج</T>
           <Group>
-            {FAQ.map(([q, a], i) => {
+            {faqOrDefault.map(({ q, a }, i) => {
               const on = open === i;
               return (
                 <View key={q} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }}>

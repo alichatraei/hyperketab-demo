@@ -6,12 +6,15 @@ import { colors, fa, isDark, maskPhone, PHYS_RIGHT, price } from '../theme';
 import { Button, Card, Confirm, Group, Icon, IconButton, ListRow, s, T, Toggle } from '../components/ui';
 import { useStore } from '../state/store';
 import { COUPONS } from '../data/books';
+import { useAppConfig } from '../api/config';
 
 type MenuItem = { icon: string; label: string; to: string; badge?: string; sub?: string };
 
 export default function ProfileScreen() {
   const nav = useNavigation<any>();
   const { user, loggedIn, wallet, library, favorites, notifs, downloads, addresses, defaultAddress, settings, setSetting, signOut } = useStore();
+  // the referral programme shows only when switched on in the admin panel (there is no live reward logic yet)
+  const { invite } = useAppConfig();
   const [askLogout, setAskLogout] = useState(false);
 
   const stats = useMemo(() => {
@@ -80,7 +83,7 @@ export default function ProfileScreen() {
     [
       { icon: 'download', label: 'دانلودهای آفلاین', to: 'Offline', sub: downloads.length ? `${fa(downloads.length)} کتاب روی این دستگاه` : undefined },
       ...(Platform.OS === 'web' ? [{ icon: 'iosshare', label: 'نصب وب‌اپ روی آیفون', to: 'Install' }] : []),
-      { icon: 'invite', label: 'دعوت از دوستان', to: 'Invite', badge: 'هدیه' },
+      ...(invite.enabled ? [{ icon: 'invite', label: 'دعوت از دوستان', to: 'Invite', badge: 'هدیه' }] : []),
       { icon: 'chat', label: 'پشتیبانی', to: 'Support' },
       { icon: 'settings', label: 'تنظیمات', to: 'Settings' },
     ],

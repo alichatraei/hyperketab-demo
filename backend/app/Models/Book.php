@@ -14,6 +14,7 @@ class Book extends Model
 
     public function category(): BelongsTo { return $this->belongsTo(Category::class); }
     public function formats(): HasMany { return $this->hasMany(BookFormat::class); }
+    public function reviews(): HasMany { return $this->hasMany(Review::class); }
     public function format(string $type): ?BookFormat { return $this->formats->firstWhere('type', $type); }
     public function scopePublished($q) { return $q->where('status', 'published'); }
 }

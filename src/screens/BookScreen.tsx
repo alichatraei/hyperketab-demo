@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { Appear, PressScale, useBump } from '../components/motion';
 import * as Clipboard from 'expo-clipboard';
@@ -9,6 +9,7 @@ import { byId, FORMAT_LABEL, FormatKey, reviewsFor, similarTo } from '../data/bo
 import { BookCard, Button, Chip, Cover, fmtColor, fmtIcon, HRow, Icon, IconButton, Input, PriceTag, s, Section, Sheet, Stars, T, useToast } from '../components/ui';
 import { coverScheme } from '../components/BookCover';
 import { useStore } from '../state/store';
+import { api, API, ApiError, ReviewsData } from '../api';
 import type { ScreenProps } from '../navigation';
 
 const INFO: Record<FormatKey, string> = {
@@ -32,8 +33,23 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
   const owned = owns(book.id, fmt);
   const added = inCart(book.id, fmt);
   const fav = isFav(book.id);
-  const mine = myReviews.find((r) => r.bookId === book.id);
-  const reviews = reviewsFor(book.id);
+  // live: reviews come from the server (approved app reviews + the website's WooCommerce reviews)
+  const live = !API.mock;
+  const [server, setServer] = useState<ReviewsData | null>(null);
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!live) return;
+    let on = true;
+    api.reviews(book.id).then((r) => { if (on) setServer(r); }).catch(() => {});
+    return () => { on = false; };
+  }, [live, book.id, loggedIn]);
+  const serverMine = server?.items.find((r) => r.mine);
+  const mine = live
+    ? serverMine && { stars: serverMine.stars, text: serverMine.text, at: serverMine.at, pending: serverMine.status === 'pending' }
+    : (() => { const m = myReviews.find((r) => r.bookId === book.id); return m && { ...m, pending: true }; })();
+  const reviews = live ? (server?.items ?? []).filter((r) => !r.mine) : reviewsFor(book.id);
+  const ratingAvg = live ? server?.summary.avg || book.rating : book.rating;
+  const ratingCount = live ? server?.summary.count ?? book.reviews : book.reviews + (mine ? 1 : 0);
   const heartPop = useBump(fav);
   const cartPop = useBump(added);
 
@@ -53,17 +69,32 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
     toast(`نسخه ${FORMAT_LABEL[fmt]} به سبد اضافه شد`, 'bag');
   };
 
-  const submitReview = () => {
-    if (text.trim().length < 5) { toast('نظر خود را کمی کامل‌تر بنویسید'); return; }
-    addReview(book.id, stars, text.trim());
-    setReviewOpen(false);
-    toast('نظر شما ثبت شد؛ پس از بررسی نمایش داده می‌شود', 'check');
+  const submitReview = async () => {
+    if (text.trim().length < (live ? 10 : 5)) { toast('نظر خود را کمی کامل‌تر بنویسید'); return; }
+    if (!live) {
+      addReview(book.id, stars, text.trim());
+      setReviewOpen(false);
+      toast('نظر شما ثبت شد؛ پس از بررسی نمایش داده می‌شود', 'check');
+      return;
+    }
+    setSending(true);
+    try {
+      const r = await api.postReview(book.id, stars, text.trim());
+      setServer((prev) => prev && { ...prev, items: [{ ...r.review, mine: true }, ...prev.items.filter((x) => !x.mine)] });
+      setReviewOpen(false);
+      toast(r.message || 'نظر شما ثبت شد؛ پس از بررسی نمایش داده می‌شود', 'check');
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'ثبت نظر ممکن نشد. دوباره تلاش کنید.', 'x');
+    } finally { setSending(false); }
   };
 
   const heroTint = book.id === '1' ? '#B23A2E' : coverScheme(book.id).bg;
-  const allReviews = [...(mine ? [{ id: 'mine', name: user?.name || 'شما', stars: mine.stars, text: mine.text, at: mine.at, mine: true }] : []), ...reviews];
+  const allReviews: { id: string; name: string; stars: number; text: string; at: number; mine?: boolean; pending?: boolean }[] = [
+    ...(mine ? [{ id: 'mine', name: user?.name || 'شما', stars: mine.stars, text: mine.text, at: mine.at, mine: true, pending: mine.pending }] : []),
+    ...reviews,
+  ];
   const stats: [string, string][] = [
-    [fa(book.rating.toFixed(1).replace('.', '٫')), `${fa(book.reviews + (mine ? 1 : 0))} نظر`],
+    [fa(ratingAvg.toFixed(1).replace('.', '٫')), `${fa(ratingCount)} نظر`],
     book.pages ? [fa(book.pages), 'صفحه'] : [book.audioDuration ?? '—', 'مدت'],
     [fa(book.year), 'سال انتشار'],
     [book.category, 'دسته'],
@@ -180,17 +211,17 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
             </Pressable>
           </View>
           <View style={[s.row, { gap: 16 }]}>
-            <T w="extrabold" size={40} style={{ lineHeight: 52 }}>{fa(book.rating.toFixed(1).replace('.', '٫'))}</T>
+            <T w="extrabold" size={40} style={{ lineHeight: 52 }}>{fa(ratingAvg.toFixed(1).replace('.', '٫'))}</T>
             <View style={{ gap: 2 }}>
-              <Stars value={Math.round(book.rating)} size={16} />
-              <T size={12.5} color={colors.text2}>از {fa(book.reviews + (mine ? 1 : 0))} نظر</T>
+              <Stars value={Math.round(ratingAvg)} size={16} />
+              <T size={12.5} color={colors.text2}>از {fa(ratingCount)} نظر</T>
             </View>
           </View>
           {allReviews.map((r) => (
-            <View key={r.id} style={{ gap: 6, padding: 16, borderRadius: 16, backgroundColor: colors.soft, borderWidth: 'mine' in r ? 1 : 0, borderColor: colors.borderStrong }}>
+            <View key={r.id} style={{ gap: 6, padding: 16, borderRadius: 16, backgroundColor: colors.soft, borderWidth: r.mine ? 1 : 0, borderColor: colors.borderStrong }}>
               <View style={[s.row, { gap: 10 }]}>
                 <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.soft2, alignItems: 'center', justifyContent: 'center' }}><T w="bold" size={14}>{r.name[0]}</T></View>
-                <View style={{ flex: 1 }}><T w="bold" size={14}>{r.name}</T><T size={11.5} color={colors.muted}>{'mine' in r ? 'در انتظار تایید' : faDate(r.at)}</T></View>
+                <View style={{ flex: 1 }}><T w="bold" size={14}>{r.name}</T><T size={11.5} color={colors.muted}>{r.pending ? 'در انتظار تایید' : faDate(r.at)}</T></View>
                 <Stars value={r.stars} size={12} />
               </View>
               <T size={14} style={{ lineHeight: 26 }}>{r.text}</T>
@@ -213,7 +244,7 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
       </View>
 
       <Sheet visible={reviewOpen} onClose={() => setReviewOpen(false)} title="نظر شما درباره این کتاب"
-        footer={<Button title="ثبت نظر" onPress={submitReview} />}>
+        footer={<Button title="ثبت نظر" onPress={submitReview} loading={sending} disabled={sending} />}>
         <View style={{ alignItems: 'center', gap: 6, paddingVertical: 6 }}>
           <Stars value={stars} size={34} onChange={setStars} />
           <T size={12.5} color={colors.text2}>{['', 'ضعیف', 'متوسط', 'خوب', 'خیلی خوب', 'عالی'][stars]}</T>

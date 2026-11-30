@@ -65,6 +65,14 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 
 export type ApiUser = { id: string; name: string; phone?: string | null; email?: string | null };
 
+export type ReviewItem = { id: string; name: string; stars: number; text: string; at: number; mine?: boolean; status?: 'pending' | 'approved' | 'rejected' };
+export type ReviewsData = { summary: { avg: number; count: number }; items: ReviewItem[] };
+export type AppConfig = {
+  support: { phone: string | null; email: string | null; hours: string | null; telegram?: string | null; whatsapp?: string | null };
+  faq: { q: string; a: string }[];
+  invite: { enabled: boolean };
+};
+
 export type AudioPlaylistData = {
   owned: boolean;
   /** free-sample length in seconds (non-owners) */
@@ -246,6 +254,14 @@ export const api = {
    * sample (everyone else). The player streams them directly; no token in the URL.
    */
   async audio(bookId: string): Promise<AudioPlaylistData> { return http('GET', `/audio/${bookId}`); },
+  /** GET /books/{id}/reviews — approved reviews (app + website), plus the signed-in reader's own pending one */
+  async reviews(bookId: string): Promise<ReviewsData> { return http('GET', `/books/${bookId}/reviews`); },
+  /** POST /books/{id}/reviews — buyers only; shown after moderation */
+  async postReview(bookId: string, stars: number, text: string): Promise<{ review: ReviewItem; message?: string }> {
+    return http('POST', `/books/${bookId}/reviews`, { stars, text });
+  },
+  /** GET /app/config — support contacts, FAQ and feature switches set in the admin panel */
+  async appConfig(): Promise<AppConfig> { return http('GET', '/app/config'); },
   /** GET /files/{book} — the encrypted envelope (raw JSON text, handed to the reader as-is) */
   async bookFile(bookId: string, sample = false): Promise<string> {
     const res = await fetch(`${API.base}/files/${bookId}${sample ? '?sample=1' : ''}`, {

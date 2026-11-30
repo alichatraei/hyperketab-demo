@@ -14,6 +14,8 @@ customers sign in with the same mobile/email as on the site, and there is **one 
 | Secure reader files | `app/Services/ReaderCrypto.php`, `LicenceService.php` |
 | Audiobooks (signed 6 h stream URLs, Range/206) | `app/Services/AudioService.php`, `GET /api/v1/audio/{book}` |
 | Coupon usage counted on the website | `app/Services/WordPress/CouponUsage.php` (from `OrderService::markPaid`) |
+| Book reviews: app reviews (moderated in «نظرها», both panels) + the website's WooCommerce product reviews | `app/Services/ReviewService.php`, `WordPress/ProductReviews.php`, `GET/POST /api/v1/books/{book}/reviews` |
+| App settings (support contacts, FAQ, invite switch) — «تنظیمات اپ» in `/admin` | `app/Support/Settings.php`, `GET /api/v1/app/config` |
 
 PHP runs in Docker, no local install needed:
 

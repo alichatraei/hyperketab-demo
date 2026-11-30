@@ -2,14 +2,21 @@
 
 namespace App\Console\Commands;
 
+use App\Contracts\WalletGateway;
 use App\Models\AudioChapter;
 use App\Models\Book;
 use App\Models\BookFormat;
 use App\Models\Category;
+use App\Models\Review;
+use App\Models\User;
 use App\Services\AudioService;
 use App\Services\ReaderCrypto;
+use App\Services\ReviewService;
+use App\Services\WordPress\ProductReviews;
+use App\Support\Settings;
 use Database\Seeders\Dev\WordPressSchema;
 use Illuminate\Console\Command;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -18,8 +25,10 @@ use Illuminate\Support\Str;
 /**
  * LOCAL DEVELOPMENT ONLY. Builds a self-contained demo: a sqlite stand-in for the website
  * (connection `wordpress_dev`: one customer with a TeraWallet balance, the demo coupons) and a small
- * catalogue in the app database — audiobooks get 3 short generated WAV chapters and a free sample —
- * so the mobile app can be tried end-to-end against this backend without touching hyperketab.com.
+ * catalogue in the app database — audiobooks get 3 short generated WAV chapters and a free sample, every book
+ * 2–3 approved reviews (every other book is linked to a stand-in WooCommerce product whose reviews come from the
+ * website DB) — and default support settings, so the mobile app can be tried end-to-end against this backend
+ * without touching hyperketab.com.
  * Set WP_DB_CONNECTION=wordpress_dev and WALLET_DRIVER=terawallet_db in .env first.
  */
 class DevDemo extends Command
@@ -55,7 +64,24 @@ class DevDemo extends Command
 
     private const AUDIO_SAMPLE_SEC = 10;
 
-    public function handle(ReaderCrypto $crypto): int
+    /** demo reviews: name, stars, text — books take 2–3 of them in turn */
+    private const REVIEWS = [
+        ['سارا محمدی', 5, 'کتاب فوق‌العاده‌ای بود؛ از همان صفحه‌های اول درگیرم کرد و نتوانستم زمین بگذارمش.'],
+        ['علی رضایی', 4, 'ترجمه روان و خوش‌خوانی دارد. فقط کاش کیفیت جلد بهتر بود.'],
+        ['مریم کاظمی', 5, 'برای بار دوم خواندمش و باز هم نکته‌های تازه‌ای پیدا کردم. پیشنهادش می‌کنم.'],
+        ['حسین احمدی', 3, 'شروع کمی کندی دارد، ولی از نیمه به بعد جذاب می‌شود.'],
+        ['نرگس طاهری', 4, 'نسخه الکترونیکی‌اش در اپ خیلی راحت خوانده می‌شود. ممنون از هایپر کتاب.'],
+        ['رضا موسوی', 5, 'یکی از بهترین کتاب‌هایی که امسال خواندم.'],
+    ];
+
+    /** default «تنظیمات اپ» (only set when still empty). The phone is a DEMO number, not a real line. */
+    private const SUPPORT = [
+        'support.phone' => '021-00000000',
+        'support.email' => 'support@hyperketab.com',
+        'support.hours' => 'شنبه تا پنجشنبه ۹ تا ۱۸',
+    ];
+
+    public function handle(ReaderCrypto $crypto, ReviewService $reviews): int
     {
         if (! app()->environment('local')) {
             $this->error('hk:dev-demo only runs with APP_ENV=local.');
@@ -89,13 +115,14 @@ class DevDemo extends Command
         foreach (['wp_capabilities' => serialize(['customer' => true]), 'dina_user_mobile' => $phone, 'billing_phone' => $phone, 'first_name' => 'مشتری نمونه'] as $k => $v) {
             $wp->table('wp_usermeta')->insert(['user_id' => $userId, 'meta_key' => $k, 'meta_value' => $v]);
         }
-        app(\App\Contracts\WalletGateway::class)->credit($userId, (int) $this->option('balance'), 'موجودی نمونه (محیط توسعه)');
+        app(WalletGateway::class)->credit($userId, (int) $this->option('balance'), 'موجودی نمونه (محیط توسعه)');
         foreach (WordPressSchema::DEMO_COUPONS as $code => $meta) {
             WordPressSchema::coupon($wp, $code, $meta); // the app counts coupon uses here (usage_count / _used_by)
         }
 
         // 2) the app catalogue
-        Model::unguarded(function () use ($crypto, $pdf) {
+        $books = [];
+        Model::unguarded(function () use ($crypto, $pdf, $wp, &$books) {
             $cats = [];
             foreach (self::CATEGORIES as $i => [$name, $key]) {
                 $cats[$name] = Category::updateOrCreate(['icon_key' => $key], ['name' => $name, 'slug' => $key, 'sort' => $i])->id;
@@ -106,8 +133,11 @@ class DevDemo extends Command
                     'slug' => Str::slug($title) ?: 'book-'.($i + 1), 'author' => $author, 'publisher' => $publisher, 'year' => $year,
                     'pages' => $pages, 'category_id' => $cats[$cat], 'tags' => [$cat], 'status' => 'published',
                     'description' => "نسخه نمونه «{$title}» برای آزمایش اپ هایپر کتاب در محیط توسعه.",
-                    'rating' => 4.2 + ($i % 7) / 10, 'reviews_count' => 120 + $i * 37, 'sales' => 900 - $i * 60,
+                    'sales' => 900 - $i * 60,
+                    // every other book is "imported" from a stand-in WooCommerce product (its reviews come from the website DB)
+                    'wc_product_id' => $i % 2 === 0 ? $this->product($wp, $title) : null,
                 ]);
+                $books[] = $book;
                 foreach (['ebook', 'audio', 'print'] as $k => $type) {
                     if (! $prices[$k]) {
                         continue;
@@ -131,18 +161,54 @@ class DevDemo extends Command
             }
         });
 
-        // 3) local panel admins (dev only — production admins are made with hk:make-admin)
+        // 3) reviews (fresh each run; reviews written from the app by the demo customer are kept) + book ratings
+        Review::whereIn('book_id', array_map(fn (Book $b) => $b->id, $books))->whereNull('customer_id')->delete();
+        $n = 0;
+        foreach ($books as $i => $book) {
+            // linked books: 2 website reviews + 1 app review; the others: 2 app reviews
+            foreach (range(0, $book->wc_product_id ? 2 : 1) as $k) {
+                [$name, $stars, $text] = self::REVIEWS[($i + $k * 2) % count(self::REVIEWS)];
+                $at = now()->subDays(2 + $i * 3 + $k * 5)->subMinutes(37 * $k);
+                if ($book->wc_product_id && $k < 2) {
+                    WordPressSchema::review($wp, (int) $book->wc_product_id, $name, $stars, $text, ['comment_date_gmt' => $at->copy()->utc()->format('Y-m-d H:i:s')]);
+                } else {
+                    $review = new Review(['book_id' => $book->id, 'name' => $name, 'stars' => $stars, 'text' => $text, 'status' => 'approved']);
+                    $review->created_at = $review->updated_at = $at;
+                    $review->save();
+                }
+                $n++;
+            }
+            if ($book->wc_product_id) {
+                ProductReviews::forget((int) $book->wc_product_id, ReviewService::LIMIT);
+            }
+            $reviews->recompute($book);
+        }
+
+        // 4) default support settings for «تنظیمات اپ» / GET /app/config (kept if already edited in the panel)
+        Settings::setMany(array_filter(self::SUPPORT, fn (string $key) => Settings::get($key) === null, ARRAY_FILTER_USE_KEY));
+
+        // 5) local panel admins (dev only — production admins are made with hk:make-admin)
         foreach (['admin@hyperketab.test' => ['مدیر کل (محلی)', 'super'], 'content@hyperketab.test' => ['مدیر محتوا (محلی)', 'content']] as $email => [$name, $role]) {
-            \App\Models\User::updateOrCreate(['email' => $email], ['name' => $name, 'role' => $role, 'is_active' => true, 'password' => bcrypt('password')]);
+            User::updateOrCreate(['email' => $email], ['name' => $name, 'role' => $role, 'is_active' => true, 'password' => bcrypt('password')]);
         }
 
         $this->info("Website stand-in: customer #{$userId}, mobile {$phone}, wallet ".number_format((int) $this->option('balance')).' toman');
         $this->info('Catalogue: '.Book::count().' books'.($pdf ? ' (ebooks encrypted)' : ' (no ebook files — pass --pdf)'));
         $this->info('Audiobooks: '.BookFormat::where('type', 'audio')->count().' with '.count(self::AUDIO_CHAPTERS).' short WAV chapters + a free sample each; coupons: '.implode(', ', array_map('strtoupper', array_keys(WordPressSchema::DEMO_COUPONS))));
+        $this->info("Reviews: {$n} approved (website reviews on the books linked to a stand-in product); support: ".Settings::get('support.phone').' (demo number), '.Settings::get('support.email'));
         $this->line('Sign in from the app with that mobile number; the OTP code is written to storage/logs/laravel.log (SMS_DRIVER=log).');
         $this->line('Panels: /admin → admin@hyperketab.test, /content → content@hyperketab.test (local password: "password").');
 
         return self::SUCCESS;
+    }
+
+    /** A published WooCommerce product in the website stand-in; returns its post ID. */
+    private function product(ConnectionInterface $wp, string $title): int
+    {
+        return (int) $wp->table('wp_posts')->insertGetId([
+            'post_title' => $title, 'post_name' => Str::slug($title) ?: 'product', 'post_type' => 'product', 'post_status' => 'publish',
+            'post_date_gmt' => now('UTC'), 'post_content' => '', 'post_excerpt' => '',
+        ], 'ID');
     }
 
     /** 3 chapters + a free sample on the private disk (fresh each run), like the content panel stores them. */

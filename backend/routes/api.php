@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AppController;
 use App\Http\Controllers\Api\V1\AudioController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CartController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\Api\V1\LibraryController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\ReaderController;
+use App\Http\Controllers\Api\V1\ReviewController;
 use App\Http\Controllers\Api\V1\ShippingController;
 use App\Http\Controllers\Api\V1\SupportController;
 use App\Http\Controllers\Api\V1\WalletController;
@@ -23,6 +25,9 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
     Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
     Route::get('catalog', [CatalogController::class, 'index'])->name('catalog');
     Route::get('books/{id}', [CatalogController::class, 'show'])->whereNumber('id')->name('books.show');
+    // with a customer token the customer's own review is included too (also while pending)
+    Route::get('books/{book}/reviews', [ReviewController::class, 'index'])->whereNumber('book')->name('books.reviews');
+    Route::get('app/config', [AppController::class, 'config'])->name('app.config');
 
     // auth (throttled)
     Route::prefix('auth')->name('auth.')->group(function () {
@@ -61,6 +66,8 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
         Route::post('wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');
 
         Route::post('support/tickets', [SupportController::class, 'store'])->name('support.tickets');
+
+        Route::post('books/{book}/reviews', [ReviewController::class, 'store'])->whereNumber('book')->middleware('throttle:review')->name('books.reviews.store');
     });
 });
 

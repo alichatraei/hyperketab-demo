@@ -5,9 +5,10 @@ namespace Database\Seeders\Dev;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
+use Illuminate\Support\Carbon;
 
 /**
- * The website tables this backend reads/writes (WordPress users + usermeta, the TeraWallet ledger,
+ * The website tables this backend reads/writes (WordPress users + usermeta, the TeraWallet ledger, product reviews (comments),
  * WooCommerce products, coupons (shop_coupon posts + postmeta) and terms), with the same columns as on hyperketab.com.
  * Used by the tests (in-memory sqlite) and by `hk:dev-demo` (a local sqlite stand-in for the site).
  * Never run against the real WordPress database.
@@ -95,6 +96,50 @@ class WordPressSchema
             $t->unsignedBigInteger('term_taxonomy_id');
             $t->integer('term_order')->default(0);
         });
+        // WooCommerce product reviews: comments of type 'review' on the product post, the stars in commentmeta 'rating'
+        $s->create('wp_comments', function (Blueprint $t) {
+            $t->bigIncrements('comment_ID');
+            $t->unsignedBigInteger('comment_post_ID')->default(0);
+            $t->text('comment_author')->default('');
+            $t->string('comment_author_email', 100)->default('');
+            $t->string('comment_author_url', 200)->default('');
+            $t->string('comment_author_IP', 100)->default('');
+            $t->dateTime('comment_date')->nullable();
+            $t->dateTime('comment_date_gmt')->nullable();
+            $t->text('comment_content')->default('');
+            $t->integer('comment_karma')->default(0);
+            $t->string('comment_approved', 20)->default('1');
+            $t->string('comment_agent')->default('');
+            $t->string('comment_type', 20)->default('comment');
+            $t->unsignedBigInteger('comment_parent')->default(0);
+            $t->unsignedBigInteger('user_id')->default(0);
+        });
+        $s->create('wp_commentmeta', function (Blueprint $t) {
+            $t->bigIncrements('meta_id');
+            $t->unsignedBigInteger('comment_id')->default(0);
+            $t->string('meta_key')->nullable();
+            $t->longText('meta_value')->nullable();
+        });
+    }
+
+    /**
+     * A WooCommerce product review as WooCommerce stores it: a wp_comments row of type 'review' on the product
+     * post + commentmeta 'rating' (and 'verified'). Returns the comment ID.
+     */
+    public static function review(ConnectionInterface $db, int $productId, string $author, int $rating, string $text, array $attrs = []): int
+    {
+        $gmt = $attrs['comment_date_gmt'] ?? now('UTC')->format('Y-m-d H:i:s');
+        $id = (int) $db->table('wp_comments')->insertGetId($attrs + [
+            'comment_post_ID' => $productId, 'comment_author' => $author, 'comment_author_email' => '',
+            'comment_date' => Carbon::parse($gmt, 'UTC')->setTimezone('Asia/Tehran')->format('Y-m-d H:i:s'),
+            'comment_date_gmt' => $gmt, 'comment_content' => $text, 'comment_approved' => '1', 'comment_type' => 'review',
+        ], 'comment_ID');
+        $db->table('wp_commentmeta')->insert([
+            ['comment_id' => $id, 'meta_key' => 'rating', 'meta_value' => (string) $rating],
+            ['comment_id' => $id, 'meta_key' => 'verified', 'meta_value' => '0'],
+        ]);
+
+        return $id;
     }
 
     /** The demo coupons of the fake WooCommerce client (App\Services\WooCommerce\Client::FAKE_COUPONS), as website rows. */

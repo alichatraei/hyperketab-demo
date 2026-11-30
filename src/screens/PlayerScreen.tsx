@@ -13,6 +13,7 @@ import { useStore } from '../state/store';
 import { api, API, ApiError } from '../api';
 import { usePlaybackEngine } from '../audio/engine';
 import { downloadAudiobook, OFFLINE_AUDIO } from '../audio/offline';
+import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 import type { ScreenProps } from '../navigation';
 
 const SPEEDS = [1, 1.2, 1.5, 2, 0.8];
@@ -114,6 +115,14 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
     if (downloaded) { removeDownload(book.id, 'audio'); toast('از حافظه دستگاه حذف شد', 'trash'); return; }
     if (API.mock) { addDownload(book.id, 'audio'); toast(settings.wifiOnly ? 'دانلود با Wi‑Fi انجام شد؛ پخش آفلاین فعال است' : 'برای پخش آفلاین دانلود شد', 'download'); return; }
     if (dl) return;
+    // Settings › «دانلود فقط با Wi‑Fi»: never use mobile data for a download
+    if (settings.wifiOnly) {
+      const net = await getNetworkStateAsync().catch(() => null);
+      if (net?.type === NetworkStateType.CELLULAR) {
+        toast('دانلود فقط با Wi‑Fi تنظیم شده است. به Wi‑Fi وصل شوید یا آن را در تنظیمات خاموش کنید.', 'download');
+        return;
+      }
+    }
     setDl({ done: 0, total: 1 });
     try {
       const book_ = await downloadAudiobook(book.id, await api.audio(book.id), (done, total) => setDl({ done, total }));
