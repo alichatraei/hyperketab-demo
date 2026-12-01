@@ -11,6 +11,7 @@ use App\Support\ProductionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -36,6 +37,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // index-safe default string length on older MySQL/MariaDB row formats (utf8mb4 × 191 < 767 bytes)
+        Schema::defaultStringLength(191);
+
         // production refuses sandbox/development settings unless HK_ALLOW_SANDBOX=true (see ProductionGuard)
         ProductionGuard::check($this->app);
 
