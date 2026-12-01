@@ -18,6 +18,9 @@ const NATIVE = flag('native') || !!window.ReactNativeWebView;
 const SAMPLE = flag('sample');
 const SAMPLE_PAGES = 3;
 const START_PAGE = Math.max(1, parseInt(QS.get('page') || '', 10) || 1);
+// Live app (?src=host): the host app fetches the licence and the encrypted file from the API with the
+// user's token and hands them over by message — the reader never sees the token.
+const FROM_HOST = QS.get('src') === 'host';
 
 const state = {
   lic: null, key: null, pdf: null, pages: [], count: 0, zoom: 1, fit: 1, hlMode: false,
@@ -35,6 +38,38 @@ function post(msg) {
   try { window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch {}
 }
 const hasHost = () => window.parent !== window || !!window.ReactNativeWebView;
+
+/* replies from the host app: {type:'hk-licence'|'hk-file', payload | error} */
+const hostWaiters = {};
+function onHostMessage(e) {
+  if (window.parent !== window) {
+    // PWA iframe: only our own parent window, same origin
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+  } else if (!window.ReactNativeWebView) return;
+  let d = e.data;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return; } }
+  if (!d || typeof d.type !== 'string' || !hostWaiters[d.type]) return;
+  const w = hostWaiters[d.type];
+  delete hostWaiters[d.type];
+  if (d.error) w.rej(new Error(String(d.error))); else w.res(d.payload);
+}
+if (FROM_HOST) {
+  window.addEventListener('message', onHostMessage);
+  document.addEventListener('message', onHostMessage); // Android WebView delivers host messages on document
+}
+function askHost(what) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { delete hostWaiters['hk-' + what]; rej(new Error('پاسخی از اپ دریافت نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.')); }, 90000);
+    hostWaiters['hk-' + what] = { res: (v) => { clearTimeout(t); res(v); }, rej: (e) => { clearTimeout(t); rej(e); } };
+    post({ type: 'hk-reader-need', what, sample: SAMPLE });
+  });
+}
+const getLicence = () => (FROM_HOST ? askHost('licence') : getJson(`../license/${BOOK}.json`, 'مجوز مطالعه'));
+const getEnvelope = async () => {
+  if (!FROM_HOST) return getJson(`../books/${BOOK}.enc.json`, 'فایل');
+  const text = await askHost('file');
+  try { return typeof text === 'string' ? JSON.parse(text) : text; } catch { throw new Error('فایل این کتاب معتبر نیست.'); }
+};
 // Inside the Android app the reader is bundled as an APK asset (file:///android_asset/…), where fetch()
 // cannot read file: URLs — use XHR there.
 function xhrJson(url, what) {
@@ -82,10 +117,10 @@ async function open() {
   const lt = $('loading-text');
   if (!BOOK) throw new Error('شناسه کتاب نامعتبر است.');
   if (SAMPLE) { document.body.classList.add('sample'); $('btn-close').querySelector('span').textContent = 'بازگشت'; }
-  // 1) licence (mock file; real: POST /wp-json/hyperketab/v1/license with JWT + device id).
-  //    Sample mode in production would fetch a separate preview file instead of the full book + key.
+  // 1) licence (demo: a static file; live: POST /api/v1/license/{book} by the host app with token + device id).
+  //    Live samples come with their own key for a separate short file — never the full book's key.
   lt.textContent = 'بررسی مجوز مطالعه…';
-  const lic = await getJson(`../license/${BOOK}.json`, 'مجوز مطالعه');
+  const lic = await getLicence();
   if (new Date(lic.expiresAt) < new Date()) throw new Error('مجوز آفلاین این کتاب تمام شده؛ یک بار آنلاین شوید.');
   state.lic = lic;
   $('book-title').textContent = lic.title;
@@ -101,7 +136,7 @@ async function open() {
   } else {
     key = await crypto.subtle.importKey('raw', b64ToBytes(lic.key), { name: 'AES-GCM' }, false, ['decrypt']);
     lt.textContent = 'دریافت فایل رمزنگاری‌شده…';
-    env = await getJson(`../books/${BOOK}.enc.json`, 'فایل');
+    env = await getEnvelope();
     ct = b64ToBytes(env.data).buffer;
     delete env.data;
     state.cached = SAMPLE ? false : await cachePut(BOOK, { key, ct, env, kid, exp: new Date(lic.expiresAt).getTime() });
@@ -523,13 +558,15 @@ function renderSec() {
     'روی وب و آیفون (PWA) هیچ راهی برای جلوگیری از اسکرین‌شات وجود ندارد؛ واترمارک فقط نشتی را قابل ردگیری می‌کند.',
     'کسی که مهارت فنی دارد می‌تواند با DevTools از canvas تصویر بگیرد. هدف، سخت و قابل ردگیری کردن کپی است، نه غیرممکن کردن آن.',
     'عکس گرفتن با یک گوشی دیگر را هیچ سیستمی نمی‌تواند متوقف کند.',
-    'در این نسخه ماک، مجوز یک فایل ثابت است؛ در نسخه واقعی کلید از API، فقط برای مالک کتاب، کوتاه‌مدت و گره‌خورده به دستگاه صادر می‌شود.',
+    FROM_HOST
+      ? 'کلید از سرور هایپر کتاب، فقط برای مالک کتاب، با تاریخ انقضا و گره‌خورده به این دستگاه صادر شده است.'
+      : 'در این نسخه نمایشی، مجوز یک فایل ثابت است؛ در نسخه واقعی کلید از سرور، فقط برای مالک کتاب، کوتاه‌مدت و گره‌خورده به دستگاه صادر می‌شود.',
   ].map((x) => `<li>${x}</li>`).join('');
 }
 $('try-open').onclick = async () => {
   const out = $('try-result');
   try {
-    const env = await getJson(`../books/${BOOK}.enc.json`, 'فایل');
+    const env = await getEnvelope();
     await pdfjs.getDocument({ data: b64ToBytes(env.data), isEvalSupported: false }).promise;
     out.textContent = 'باز شد (نباید این اتفاق بیفتد!)';
   } catch (e) {
