@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds the web app (PWA) and publishes it to the GitHub Pages demo:
+# Rebuilds the web app (PWA) and publishes it to GitHub Pages (connected to the live API by default):
 #   https://alichatraei.github.io/hyperketab-demo/
 # Only the built dist/ goes to that repo — never the source code.
 #
@@ -8,6 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REPO="alichatraei/hyperketab-demo"
+# Live by default: the app talks to the backend on the host. EXPO_PUBLIC_API_BASE= (empty) builds the offline demo.
+export EXPO_PUBLIC_API_BASE="${EXPO_PUBLIC_API_BASE-https://api.hyperketab.com/api/v1}"
+echo "API: ${EXPO_PUBLIC_API_BASE:-(demo mode, no server)}"
 npm run export:web
 
 WORK=$(mktemp -d)
