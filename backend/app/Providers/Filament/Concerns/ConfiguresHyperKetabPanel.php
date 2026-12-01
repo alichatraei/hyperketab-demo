@@ -43,7 +43,7 @@ trait ConfiguresHyperKetabPanel
             ->sidebarCollapsibleOnDesktop()
             // HK_ALLOW_SANDBOX=true in production: a red banner on every panel page, login included
             ->renderHook(PanelsRenderHook::BODY_START, fn (): HtmlString => new HtmlString(ProductionGuard::sandboxActive()
-                ? '<div role="alert" style="position:sticky;top:0;z-index:60;background:#dc2626;color:#fff;text-align:center;padding:.5rem 1rem;font-weight:700">'.e(ProductionGuard::BANNER).'</div>'
+                ? '<div role="alert" style="position:sticky;top:0;z-index:60;background:#dc2626;color:#fff;text-align:center;padding:.5rem 1rem;font-weight:700">'.e(ProductionGuard::banner()).'</div>'
                 : ''))
             ->unsavedChangesAlerts()
             ->middleware([

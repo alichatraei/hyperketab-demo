@@ -110,8 +110,18 @@ class ProductionGuardTest extends TestCase
 
         $this->assertTrue(ProductionGuard::sandboxActive());
         Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'HK_ALLOW_SANDBOX'))->once();
-        $this->get('/admin/login')->assertOk()->assertSee('حالت آزمایشی: پرداخت‌ها واقعی نیستند');
+        $this->get('/admin/login')->assertOk()->assertSee('حالت آزمایشی: پرداخت‌ها واقعی نیستند، کد ورود پیامک نمی‌شود');
         $this->get('/content/login')->assertOk()->assertSee('حالت آزمایشی: پرداخت‌ها واقعی نیستند');
+    }
+
+    public function test_with_a_real_merchant_the_banner_no_longer_says_payments_are_not_real(): void
+    {
+        $this->production(['hyperketab.zibal.merchant' => 'real-merchant-code', 'hyperketab.sms.driver' => 'log', 'hyperketab.allow_sandbox' => true]);
+        $this->boot();
+
+        $this->get('/admin/login')->assertOk()
+            ->assertSee('کد ورود پیامک نمی‌شود')
+            ->assertDontSee('پرداخت‌ها واقعی نیستند');
     }
 
     public function test_no_banner_outside_sandbox_mode(): void

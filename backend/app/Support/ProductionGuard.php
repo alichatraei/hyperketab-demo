@@ -17,7 +17,19 @@ use Throwable;
  */
 final class ProductionGuard
 {
-    public const BANNER = 'حالت آزمایشی: پرداخت‌ها واقعی نیستند';
+    /** The panels' red banner: says exactly which parts are still in test mode (a real merchant means real money). */
+    public static function banner(): string
+    {
+        $parts = array_values(array_filter([
+            config('hyperketab.zibal.merchant') === 'zibal' ? 'پرداخت‌ها واقعی نیستند' : null,
+            config('hyperketab.wallet.driver') === 'fake' ? 'کیف پول آزمایشی است' : null,
+            config('hyperketab.sms.driver') === 'log' ? 'کد ورود پیامک نمی‌شود (در لاگ سرور است)' : null,
+            config('hyperketab.woocommerce.fake') ? 'سفارش‌ها و کدهای تخفیف به ووکامرس وصل نیستند' : null,
+            config('app.debug') ? 'حالت دیباگ روشن است' : null,
+        ]));
+
+        return 'حالت آزمایشی: '.($parts ? implode('، ', $parts) : 'تنظیمات آزمایشی فعال است');
+    }
 
     /** @return list<string> */
     public static function problems(): array
