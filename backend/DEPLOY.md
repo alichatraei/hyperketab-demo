@@ -124,6 +124,22 @@ cd /home/julaeico/hkapi && /usr/local/php82/bin/php artisan migrate --force >> s
 (مسیر PHP بسته به هاست فرق دارد؛ از پشتیبانی هاست بپرسید.) برای ساختن اولین مدیر بدون SSH از پشتیبانی هاست
 بخواهید SSH موقت فعال کند — رمز مدیر نباید در Cron یا فایل نوشته شود.
 
+### بدون SSH روی این هاست (کرون محدود DirectAdmin)
+
+کرون این هاست فقط دستورهای «`cd پوشه; /usr/local/php-8.3/bin/php اسکریپت`» را می‌پذیرد، پس هر مرحله یک کرون
+«هر دقیقه» است که **بعد از یک بار اجرا پاک می‌شود**. خروجی همه در `hkapi/storage/logs/cron.log` (از File Manager ببینید).
+پوشه: `/home/julaeico/domains/api.hyperketab.com/hkapi` (zip را در `domains/api.hyperketab.com` باز کنید).
+
+| ترتیب | دستور (بعد از `cd /home/julaeico/domains/api.hyperketab.com/hkapi; /usr/local/php-8.3/bin/php artisan.php`) |
+|---|---|
+| ۱ | `about >> storage/logs/cron.log 2>&1` — آزمایش (نسخه PHP و تنظیمات) |
+| ۲ | `hk:host-setup >> storage/logs/cron.log 2>&1` — ساب‌دامین را به اپ وصل می‌کند |
+| ۳ | `migrate --force >> storage/logs/cron.log 2>&1` |
+| ۴ | `hk:make-admin you@hyperketab.com --name=مدیر --password-file=/home/julaeico/hk-admin.txt >> storage/logs/cron.log 2>&1` — قبلش فایل `hk-admin.txt` را با رمز خودتان در پوشه خانه بسازید؛ دستور آن را پاک می‌کند |
+| ۵ | `hk:import-woo >> storage/logs/cron.log 2>&1` |
+| ۶ | `optimize >> storage/logs/cron.log 2>&1` |
+| همیشگی | `schedule:run >> /dev/null 2>&1` (هر دقیقه، پاک نشود) |
+
 ## ۵. اتصال اپ
 
 > کدهای تخفیف همان کوپن‌های ووکامرس سایت هستند. برای محدود کردن کوپن به یک نوع کتاب، در کوپن فیلد سفارشی

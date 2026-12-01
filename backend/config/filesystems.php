@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // off: private files (encrypted books, audio) are only ever handed out through the API's own signed routes,
+            // and /storage/… is used for public covers (see routes/web.php)
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

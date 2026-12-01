@@ -16,7 +16,8 @@ class MakeAdmin extends Command
     protected $signature = 'hk:make-admin
         {email : ایمیل ورود به پنل}
         {--name= : نام نمایشی (پیش‌فرض: بخش اول ایمیل)}
-        {--role=super : super (مدیریت کل + محتوا) یا content (فقط مدیریت محتوا)}';
+        {--role=super : super (مدیریت کل + محتوا) یا content (فقط مدیریت محتوا)}
+        {--password-file= : بدون SSH (کرون): رمز از این فایل خوانده و فایل بلافاصله پاک می‌شود}';
 
     protected $description = 'Create or update a Hyper Ketab panel admin (prompts for a hidden password)';
 
@@ -40,17 +41,36 @@ class MakeAdmin extends Command
         }
 
         $existing = User::query()->where('email', $email)->first();
-        if ($existing && ! $this->confirm("کاربر {$email} وجود دارد. رمز، نام و نقش او به‌روز شود؟", true)) {
-            return self::FAILURE;
+        $file = $this->option('password-file');
+
+        if ($file) {
+            // non-interactive (hosts without SSH): read the password, then delete the file whatever happens
+            $path = (string) $file;
+            $password = is_file($path) && is_readable($path) ? rtrim((string) file_get_contents($path), "\r\n") : null;
+            if (is_file($path)) {
+                @unlink($path);
+            }
+            if ($password === null) {
+                $this->error("فایل رمز پیدا نشد یا خواندنی نیست: {$path}");
+
+                return self::INVALID;
+            }
+            if (is_file($path)) {
+                $this->warn("فایل رمز پاک نشد؛ آن را دستی پاک کنید: {$path}");
+            }
+        } else {
+            if ($existing && ! $this->confirm("کاربر {$email} وجود دارد. رمز، نام و نقش او به‌روز شود؟", true)) {
+                return self::FAILURE;
+            }
+            $password = (string) $this->secret('رمز عبور (حداقل ۸ کاراکتر)');
         }
 
-        $password = (string) $this->secret('رمز عبور (حداقل ۸ کاراکتر)');
         if (mb_strlen($password) < 8) {
             $this->error('رمز عبور باید حداقل ۸ کاراکتر باشد.');
 
             return self::INVALID;
         }
-        if ($password !== (string) $this->secret('تکرار رمز عبور')) {
+        if (! $file && $password !== (string) $this->secret('تکرار رمز عبور')) {
             $this->error('تکرار رمز عبور یکسان نیست.');
 
             return self::INVALID;
