@@ -138,7 +138,13 @@ cd /home/julaeico/hkapi && /usr/local/php82/bin/php artisan migrate --force >> s
 | ۴ | `hk:make-admin you@hyperketab.com --name=مدیر --password-file=/home/julaeico/hk-admin.txt >> storage/logs/cron.log 2>&1` — قبلش فایل `hk-admin.txt` را با رمز خودتان در پوشه خانه بسازید؛ دستور آن را پاک می‌کند |
 | ۵ | `hk:import-woo >> storage/logs/cron.log 2>&1` |
 | ۶ | `optimize >> storage/logs/cron.log 2>&1` |
-| همیشگی | `schedule:run >> /dev/null 2>&1` (هر دقیقه، پاک نشود) |
+| همیشگی (هر ۱۰ دقیقه: `*/10`) | `hk:reconcile-payments >> /dev/null 2>&1` |
+| همیشگی (هر ۱۰ دقیقه: `5-59/10`) | `hk:push-woo-orders >> /dev/null 2>&1` |
+| همیشگی (روزانه: `15 4 * * *`) | `sanctum:prune-expired --hours=24 >> /dev/null 2>&1` |
+
+> روی این هاست `proc_open` بسته است، پس `schedule:run` و `about` کار نمی‌کنند؛ به‌جای زمان‌بند لاراول همین سه کرون جدا را بگذارید.
+> دیتابیس پیش‌فرض این هاست MyISAM است؛ اپ جدول‌هایش را خودش InnoDB می‌سازد (لازم برای تراکنش‌های کیف پول).
+> هر کرون یک‌باره را **بلافاصله بعد از اجرا پاک کنید** — به‌خصوص `migrate:fresh` که هر بار همه جدول‌های اپ را پاک می‌کند.
 
 ## ۵. اتصال اپ
 
