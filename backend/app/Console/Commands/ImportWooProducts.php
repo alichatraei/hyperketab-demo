@@ -58,7 +58,7 @@ class ImportWooProducts extends Command
             $meta = $db->table($p.'postmeta')->whereIn('post_id', $ids)->whereIn('meta_key', self::META)->get()
                 ->groupBy('post_id')->map(fn ($m) => $m->pluck('meta_value', 'meta_key'));
             $thumbIds = $meta->map(fn ($m) => (int) ($m['_thumbnail_id'] ?? 0))->filter()->unique()->values()->all();
-            $thumbs = $thumbIds ? $db->table($p.'posts')->whereIn('ID', $thumbIds)->pluck('guid', 'ID') : collect();
+            $thumbs = $this->coverUrls($db, $p, $thumbIds);
             $terms = $this->terms($db, $p, $ids);
 
             foreach ($chunk as $product) {
@@ -97,6 +97,26 @@ class ImportWooProducts extends Command
             ->orderBy('r.term_order')->orderBy('t.term_id')
             ->get(['r.object_id', 'tt.taxonomy', 'tt.parent', 't.term_id', 't.name', 't.slug'])
             ->groupBy('object_id');
+    }
+
+    /**
+     * Cover URL per attachment id: the site's upload path on the live domain (`_wp_attached_file`), because an
+     * attachment's guid keeps the host it was first uploaded on (here a test subdomain). guid only as a fallback.
+     *
+     * @param  list<int>  $ids
+     */
+    private function coverUrls($db, string $p, array $ids): Collection
+    {
+        if (! $ids) {
+            return collect();
+        }
+        $files = $db->table($p.'postmeta')->whereIn('post_id', $ids)->where('meta_key', '_wp_attached_file')->pluck('meta_value', 'post_id');
+        $guids = $db->table($p.'posts')->whereIn('ID', $ids)->pluck('guid', 'ID');
+        $base = rtrim((string) config('hyperketab.wordpress.url'), '/').'/wp-content/uploads/';
+
+        return collect($ids)->mapWithKeys(fn ($id) => [$id => ! empty($files[$id])
+            ? $base.implode('/', array_map('rawurlencode', explode('/', ltrim((string) $files[$id], '/'))))
+            : ($guids[$id] ?? null)]);
     }
 
     private function map(object $product, Collection $meta, Collection $thumbs, Collection $terms): ?array

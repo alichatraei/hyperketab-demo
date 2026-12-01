@@ -32,7 +32,7 @@ return new class extends Migration
             $t->unsignedInteger('pages')->nullable();
             $t->foreignId('category_id')->nullable()->constrained()->nullOnDelete();
             $t->json('tags')->nullable();
-            $t->text('description')->nullable();
+            $t->longText('description')->nullable();   // shop descriptions can be long HTML (well over 64 KB)
             $t->string('cover_path', 1000)->nullable();   // a full WooCommerce image URL can be long (URL-encoded Persian names)
             $t->decimal('rating', 2, 1)->default(0);
             $t->unsignedInteger('reviews_count')->default(0);

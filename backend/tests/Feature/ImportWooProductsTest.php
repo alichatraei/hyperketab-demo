@@ -110,4 +110,18 @@ class ImportWooProductsTest extends TestCase
         $this->assertSame(0, Book::count());
         $this->assertSame(0, BookFormat::count());
     }
+
+    public function test_covers_use_the_live_upload_path_not_the_attachment_guid(): void
+    {
+        config(['hyperketab.wordpress.url' => 'https://hyperketab.com']);
+        $simple = $this->term('product_type', 'simple', 'simple-2');
+        $thumb = (int) $this->wp()->table('wp_posts')->insertGetId(['post_type' => 'attachment', 'guid' => 'https://test.hyperketab.com/wp-content/uploads/2026/11/think-and-grow-rich.webp', 'post_title' => 'cover'], 'ID');
+        $this->wp()->table('wp_postmeta')->insert(['post_id' => $thumb, 'meta_key' => '_wp_attached_file', 'meta_value' => '2026/11/بیندیشید و ثروتمند شوید.webp']);
+        $this->product('بیندیشید و ثروتمند شوید', ['_price' => '120000', '_regular_price' => '120000', '_thumbnail_id' => (string) $thumb], [$simple]);
+
+        $this->artisan('hk:import-woo')->assertSuccessful();
+
+        $book = \App\Models\Book::where('title', 'بیندیشید و ثروتمند شوید')->firstOrFail();
+        $this->assertSame('https://hyperketab.com/wp-content/uploads/2026/11/'.rawurlencode('بیندیشید و ثروتمند شوید.webp'), $book->cover_path);
+    }
 }
