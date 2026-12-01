@@ -64,6 +64,31 @@ class Client
         return $res->json();
     }
 
+    /**
+     * Read-only connection check for `hk:doctor`: can the keys read products, coupons and customers?
+     *
+     * @return array<string, array{ok:bool, status:int, total:?int, message:string}>
+     */
+    public function ping(): array
+    {
+        $out = [];
+        foreach (['products', 'coupons', 'customers'] as $what) {
+            try {
+                $res = $this->http()->get($what, ['per_page' => 1]);
+                $out[$what] = [
+                    'ok' => $res->successful(),
+                    'status' => $res->status(),
+                    'total' => $res->header('X-WP-Total') !== '' ? (int) $res->header('X-WP-Total') : null,
+                    'message' => $res->successful() ? '' : (string) ($res->json('message') ?: mb_substr($res->body(), 0, 160)),
+                ];
+            } catch (\Throwable $e) {
+                $out[$what] = ['ok' => false, 'status' => 0, 'total' => null, 'message' => $e->getMessage()];
+            }
+        }
+
+        return $out;
+    }
+
     /** POST /customers → WordPress user id. */
     public function createCustomer(string $email, ?string $firstName, ?string $phone, string $password, ?string $username = null): int
     {
