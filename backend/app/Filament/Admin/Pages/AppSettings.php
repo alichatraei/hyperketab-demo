@@ -70,7 +70,7 @@ class AppSettings extends Page
 
     public function getSubheading(): ?string
     {
-        return 'اطلاعات تماس پشتیبانی و پرسش‌های پرتکرار که در اپ نمایش داده می‌شوند. فیلدهای خالی در اپ با متن پیش‌فرض خود اپ جایگزین می‌شوند.';
+        return 'اطلاعات تماس پشتیبانی و پرسش‌های پرتکرار که در اپ نمایش داده می‌شوند. راه‌های تماسی که خالی بمانند در اپ نمایش داده نمی‌شوند؛ اگر پرسشی وارد نشود، اپ پرسش‌های پیش‌فرض خودش را نشان می‌دهد.';
     }
 
     public function form(Schema $schema): Schema
@@ -118,6 +118,7 @@ class AppSettings extends Page
                     ->description('اگر خالی بماند، اپ پرسش‌های پیش‌فرض خودش را نشان می‌دهد.')
                     ->schema([
                         Repeater::make('faq')
+                            ->label('پرسش‌ها')   // still read by screen readers
                             ->hiddenLabel()
                             ->schema([
                                 TextInput::make('q')->label('پرسش')->required()->maxLength(200),
