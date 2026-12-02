@@ -11,6 +11,7 @@ import { applyScheme, colors, fa, FONT_FILES, isDark, PHYS_LEFT } from './src/th
 import { Icon, T, ToastProvider } from './src/components/ui';
 import { RouteProgressProvider, ScreenEnter, useBump, useRouteProgress } from './src/components/motion';
 import InstallGate from './src/components/InstallGate';
+import ErrorBoundary from './src/components/ErrorBoundary';
 import { isStandalone } from './src/web/install';
 import { StoreProvider, useStore } from './src/state/store';
 import type { RootStack, Tabs } from './src/navigation';
@@ -226,13 +227,15 @@ export default function App() {
   }
   return (
     <SafeAreaProvider>
-      <StoreProvider>
-        <ToastProvider>
-          <RouteProgressProvider>
-            <Root />
-          </RouteProgressProvider>
-        </ToastProvider>
-      </StoreProvider>
+      <ErrorBoundary>
+        <StoreProvider>
+          <ToastProvider>
+            <RouteProgressProvider>
+              <Root />
+            </RouteProgressProvider>
+          </ToastProvider>
+        </StoreProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

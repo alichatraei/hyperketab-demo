@@ -36,8 +36,22 @@ export function Icon({ name, size = 22, color, stroke = 1.8, duo, accent }: { na
   return <SvgXml xml={xml} width={size} height={size} />;
 }
 
+// Website (WooCommerce) category slugs → the closest drawn icon; anything unknown gets a book.
+const CAT_ALIASES: [RegExp, string][] = [
+  [/psych|self|mind|esteem|personal|develop|habit|success|motiv|روان|ذهن|خود|موفق/i, 'psy'],
+  [/business|manag|market|money|financ|communic|skill|کسب|مدیر|مالی|مهارت|ارتباط/i, 'business'],
+  [/kid|child|teen|کودک|نوجوان/i, 'kids'],
+  [/histor|biograph|تاریخ|زندگی/i, 'history'],
+  [/poe|شعر|شاعر/i, 'poetry'],
+  [/philo|para|spirit|relig|meta|فلسف|عرفان|فرا/i, 'philo'],
+  [/scien|tech|health|med|علم|سلامت|پزشک/i, 'science'],
+];
+function catIcon(k: string) {
+  return CAT_ICONS[k] ?? CAT_ICONS[CAT_ALIASES.find(([re]) => re.test(k))?.[1] ?? 'novel'] ?? CAT_ICONS.novel;
+}
+
 export function CatIcon({ k, tile = 66, size = 42 }: { k: string; tile?: number; size?: number }) {
-  const c = CAT_ICONS[k];
+  const c = catIcon(k);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: tile, height: tile, borderRadius: tile * 0.32, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
       <SvgXml xml={`<svg viewBox="0 0 48 48">${c.svg}</svg>`} width={size} height={size} />
