@@ -7,6 +7,7 @@ import { Button, Card, Confirm, Group, Icon, IconButton, ListRow, s, T, Toggle }
 import { useStore } from '../state/store';
 import { COUPONS } from '../data/books';
 import { useAppConfig } from '../api/config';
+import { API } from '../api';
 
 type MenuItem = { icon: string; label: string; to: string; badge?: string; sub?: string };
 
@@ -74,6 +75,8 @@ export default function ProfileScreen() {
 
   const groups: MenuItem[][] = [
     [
+      // live: an e-mail account without an SMS-verified mobile — phone sign-ins would not find it yet
+      ...(!API.mock && user.phoneVerified === false ? [{ icon: 'shield', label: 'تایید شماره موبایل', to: 'LinkPhone', sub: 'برای ورود با موبایل به همین حساب و کیف پول', badge: '!' }] : []),
       { icon: 'bag', label: 'سفارش‌های من', to: 'Orders' },
       { icon: 'heart', label: 'علاقه‌مندی‌ها', to: 'Favorites', badge: favorites.length ? fa(favorites.length) : undefined },
       { icon: 'pin', label: 'آدرس‌ها', to: 'Addresses', sub: defAddr ? `پیش‌فرض: ${defAddr.title}` : undefined },

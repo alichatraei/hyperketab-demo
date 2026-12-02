@@ -45,6 +45,8 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('me', [MeController::class, 'show'])->name('me');
         Route::patch('me', [MeController::class, 'update'])->name('me.update');
+        Route::post('me/phone/otp', [MeController::class, 'phoneOtp'])->middleware('throttle:otp')->name('me.phone.otp');
+        Route::post('me/phone/verify', [MeController::class, 'phoneVerify'])->middleware('throttle:auth')->name('me.phone.verify');
 
         Route::get('library', [LibraryController::class, 'index'])->name('library');
         Route::post('progress/{book}', [LibraryController::class, 'progress'])->whereNumber('book')->name('progress');

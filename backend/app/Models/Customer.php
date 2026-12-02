@@ -14,7 +14,7 @@ class Customer extends Authenticatable
 
     protected $hidden = ['wp_pass_fingerprint'];
 
-    protected $casts = ['last_login_at' => 'datetime'];
+    protected $casts = ['last_login_at' => 'datetime', 'phone_verified_at' => 'datetime'];
 
     public function devices(): HasMany { return $this->hasMany(Device::class); }
     public function entitlements(): HasMany { return $this->hasMany(Entitlement::class); }

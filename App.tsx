@@ -24,7 +24,7 @@ import { GatewayScreen, PayResultScreen } from './src/screens/PaymentScreens';
 import OrdersScreen from './src/screens/OrdersScreen';
 import OrderDetailScreen from './src/screens/OrderDetailScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
-import { ForgotScreen, LoginScreen, OtpScreen, RegisterScreen } from './src/screens/AuthScreens';
+import { ForgotScreen, LinkPhoneScreen, LoginScreen, OtpScreen, RegisterScreen } from './src/screens/AuthScreens';
 import PlayerScreen from './src/screens/PlayerScreen';
 import ReaderScreen from './src/screens/ReaderScreen';
 import OfflineScreen from './src/screens/OfflineScreen';
@@ -187,6 +187,7 @@ function Root() {
           <Stack.Screen name="Otp" component={OtpScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
           <Stack.Screen name="Forgot" component={ForgotScreen} />
+          <Stack.Screen name="LinkPhone" component={LinkPhoneScreen} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} />
           <Stack.Screen name="Gateway" component={GatewayScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="PayResult" component={PayResultScreen} options={{ animation: 'fade', gestureEnabled: false }} />

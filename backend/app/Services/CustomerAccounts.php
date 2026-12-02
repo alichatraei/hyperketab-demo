@@ -16,12 +16,15 @@ class CustomerAccounts
     public function link(array $wp, ?string $phone = null): Customer
     {
         $customer = Customer::firstOrNew(['wp_user_id' => $wp['id']]);
+        // $phone is given only after an SMS code proved it (OTP sign-in); otherwise use the account's verified mobile
+        $verified = Phone::normalize($phone) ?? $this->users->verifiedPhone((int) $wp['id']);
         $customer->fill([
             'name' => $wp['name'] ?: $customer->name,
             'email' => $wp['email'] ?: $customer->email,
-            'phone' => Phone::normalize($phone) ?? $wp['phone'] ?? $customer->phone,
+            'phone' => $verified ?? $wp['phone'] ?? $customer->phone,
             'last_login_at' => now(),
-        ])->save();
+        ]);
+        $customer->forceFill(['phone_verified_at' => $verified ? ($customer->phone_verified_at ?? now()) : null])->save();
 
         return $customer;
     }

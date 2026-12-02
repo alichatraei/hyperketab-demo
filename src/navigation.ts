@@ -19,6 +19,8 @@ export type RootStack = {
   Otp: { phone: string; next?: keyof RootStack };
   Register: undefined;
   Forgot: undefined;
+  /** confirm a mobile for an e-mail account (then continue to `next`) */
+  LinkPhone: { next?: keyof RootStack } | undefined;
   Checkout: undefined;
   Gateway: { kind: 'order' | 'wallet'; amount: number; orderId?: string; payload?: any };
   PayResult: { ok: boolean; kind: 'order' | 'wallet'; orderId?: string; amount: number; ref?: string };

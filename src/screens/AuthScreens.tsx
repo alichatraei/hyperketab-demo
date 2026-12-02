@@ -16,6 +16,12 @@ function useFinish(navigation: any, next?: keyof RootStack) {
   return (sess: Session) => {
     signIn({ ...sess.user, token: sess.token });
     toast(sess.isNew ? 'حساب شما ساخته شد؛ خوش آمدید!' : 'خوش آمدید!', 'check');
+    // e-mail sign-in into a website account without an SMS-verified mobile: confirm one first, so phone sign-ins
+    // later find this same account and wallet (LinkPhone continues to `next` afterwards)
+    if (!API.mock && sess.user.phoneVerified === false) {
+      navigation.reset({ index: 1, routes: [{ name: 'Tabs' }, { name: 'LinkPhone', params: { next } }] });
+      return;
+    }
     if (next) navigation.reset({ index: 1, routes: [{ name: 'Tabs', params: { screen: 'Cart' } }, { name: next }] });
     else navigation.reset({ index: 0, routes: [{ name: 'Tabs' }] });
   };
@@ -210,6 +216,82 @@ export function RegisterScreen({ navigation }: ScreenProps<'Register'>) {
         <Button title="ساخت حساب" loading={busy} onPress={submit} style={{ marginTop: 8 }} />
         <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>حساب دارید؟ <T w="bold" size={13} color={colors.red} accessibilityRole="link" onPress={() => navigation.goBack()}>ورود</T></T>
         <Terms />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+/**
+ * «Confirm your mobile» for an e-mail account: SMS code → the number becomes the website account's verified
+ * mobile. From then on, signing in by phone (app or website) opens this same account, wallet and library.
+ */
+export function LinkPhoneScreen({ navigation, route }: ScreenProps<'LinkPhone'>) {
+  const next = route.params?.next;
+  const { user, updateUser } = useStore();
+  const toast = useToast();
+  const [phone, setPhone] = useState(user?.phone ? fa(user.phone) : '');
+  const [code, setCode] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [left, setLeft] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+
+  const done = () => {
+    if (next) navigation.reset({ index: 1, routes: [{ name: 'Tabs', params: { screen: 'Cart' } }, { name: next }] });
+    else if (navigation.canGoBack()) navigation.goBack();
+    else navigation.reset({ index: 0, routes: [{ name: 'Tabs' }] });
+  };
+  const send = async () => {
+    const p = en(phone).replace(/\D/g, '');
+    setBusy(true); setErr(null);
+    try { const r = await api.linkPhoneOtp(p); setSentTo(p); setLeft(r.ttl); setCode(''); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  const verify = async () => {
+    if (!sentTo) return;
+    setBusy(true); setErr(null);
+    try {
+      updateUser(await api.linkPhoneVerify(sentTo, en(code).replace(/\D/g, '')));
+      toast('شماره موبایل تایید شد', 'check');
+      done();
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+
+  return (
+    <SafeAreaView style={s.screen}>
+      <TopBar title="تایید شماره موبایل" onBack={done} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 24, gap: 16 }}>
+        <View style={{ alignItems: 'center', gap: 10 }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.redTint, alignItems: 'center', justifyContent: 'center' }}><Icon name="shield" size={34} color={colors.red} /></View>
+          <T w="extrabold" size={18} style={{ textAlign: 'center' }}>شماره موبایل‌تان را تایید کنید</T>
+          <T color={colors.text2} style={{ textAlign: 'center', lineHeight: 26 }}>
+            حساب سایت شما هنوز شماره موبایل تاییدشده ندارد. با تایید شماره، از این به بعد با همین شماره هم وارد همین حساب می‌شوید و کیف پول، کتابخانه و سفارش‌هایتان سر جایشان می‌مانند.
+          </T>
+        </View>
+        {!sentTo ? (
+          <>
+            <Field label="شماره موبایل" error={err}>
+              <Input value={phone} onChangeText={(v) => { setPhone(v); setErr(null); }} ltr keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="09123456789" accessibilityLabel="شماره موبایل" onSubmitEditing={send} />
+            </Field>
+            <Button title="دریافت کد تایید" loading={busy} onPress={send} />
+          </>
+        ) : (
+          <>
+            <T color={colors.text2} style={{ textAlign: 'center' }}>کد ۵ رقمی به {fa(sentTo)} پیامک شد. <T w="bold" color={colors.red} accessibilityRole="link" onPress={() => { setSentTo(null); setErr(null); }}>ویرایش شماره</T></T>
+            <Field label="کد تایید" error={err}>
+              <Input value={code} onChangeText={(v) => { setCode(v); setErr(null); }} ltr keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={5} autoFocus placeholder="•••••" accessibilityLabel="کد تایید" onSubmitEditing={verify} />
+            </Field>
+            <Button title="تایید" loading={busy} onPress={verify} disabled={en(code).replace(/\D/g, '').length !== 5} />
+            {left > 0
+              ? <T size={12.5} color={colors.text2} style={{ textAlign: 'center' }}>ارسال دوباره تا {fa(Math.floor(left / 60))}:{fa(String(left % 60).padStart(2, '0'))}</T>
+              : <Button title="ارسال دوباره کد" variant="ghost" onPress={send} disabled={busy} />}
+          </>
+        )}
+        <Button title="بعداً" variant="outline" onPress={done} />
       </ScrollView>
     </SafeAreaView>
   );

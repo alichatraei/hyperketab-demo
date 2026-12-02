@@ -116,6 +116,18 @@ class DevDemo extends Command
             $wp->table('wp_usermeta')->insert(['user_id' => $userId, 'meta_key' => $k, 'meta_value' => $v]);
         }
         app(WalletGateway::class)->credit($userId, (int) $this->option('balance'), 'موجودی نمونه (محیط توسعه)');
+
+        // an older website customer: e-mail + password, a billing phone but no SMS-verified mobile
+        // (tries «confirm your mobile» after an e-mail sign-in); local password "password"
+        $readerId = (int) $wp->table('wp_users')->insertGetId([
+            'user_login' => 'reader', 'user_email' => 'reader@hyperketab.test', 'display_name' => 'خواننده قدیمی',
+            'user_pass' => '$wp'.password_hash(base64_encode(hash_hmac('sha384', 'password', 'wp-sha384', true)), PASSWORD_BCRYPT),
+            'user_registered' => now('UTC'),
+        ], 'ID');
+        foreach (['wp_capabilities' => serialize(['customer' => true]), 'billing_phone' => '09129990000', 'first_name' => 'خواننده'] as $k => $v) {
+            $wp->table('wp_usermeta')->insert(['user_id' => $readerId, 'meta_key' => $k, 'meta_value' => $v]);
+        }
+        app(WalletGateway::class)->credit($readerId, 250000, 'موجودی قدیمی سایت (محیط توسعه)');
         foreach (WordPressSchema::DEMO_COUPONS as $code => $meta) {
             WordPressSchema::coupon($wp, $code, $meta); // the app counts coupon uses here (usage_count / _used_by)
         }
@@ -197,6 +209,7 @@ class DevDemo extends Command
         $this->info('Audiobooks: '.BookFormat::where('type', 'audio')->count().' with '.count(self::AUDIO_CHAPTERS).' short WAV chapters + a free sample each; coupons: '.implode(', ', array_map('strtoupper', array_keys(WordPressSchema::DEMO_COUPONS))));
         $this->info("Reviews: {$n} approved (website reviews on the books linked to a stand-in product); support: ".Settings::get('support.phone').' (demo number), '.Settings::get('support.email'));
         $this->line('Sign in from the app with that mobile number; the OTP code is written to storage/logs/laravel.log (SMS_DRIVER=log).');
+        $this->line('Older customer without a verified mobile: reader@hyperketab.test / password (250,000 toman wallet).');
         $this->line('Panels: /admin → admin@hyperketab.test, /content → content@hyperketab.test (local password: "password").');
 
         return self::SUCCESS;

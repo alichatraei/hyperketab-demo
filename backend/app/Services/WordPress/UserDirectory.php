@@ -223,6 +223,42 @@ class UserDirectory
         ];
     }
 
+    /** The website account's login-verified mobile (normalized), if it has one. */
+    public function verifiedPhone(int $id): ?string
+    {
+        $values = $this->db()->table($this->t('usermeta'))->where('user_id', $id)
+            ->whereIn('meta_key', $this->verifiedPhoneKeys())->pluck('meta_value');
+        foreach ($values as $v) {
+            if ($phone = Phone::normalize($v)) {
+                return $phone;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Saves $phone (already proven with an SMS code) as the account's login-verified mobile — the key the site's
+     * own mobile login uses — so phone sign-ins in the app and on the website find this account. Also fills the
+     * billing phone when it is empty.
+     */
+    public function setVerifiedPhone(int $id, string $phone): void
+    {
+        $phone = Phone::normalize($phone) ?? throw new \InvalidArgumentException('Invalid phone number.');
+        $db = $this->db();
+        $t = $this->t('usermeta');
+        $upsert = function (string $key) use ($db, $t, $id, $phone): void {
+            $q = $db->table($t)->where('user_id', $id)->where('meta_key', $key);
+            (clone $q)->exists() ? $q->update(['meta_value' => $phone]) : $db->table($t)->insert(['user_id' => $id, 'meta_key' => $key, 'meta_value' => $phone]);
+        };
+        $db->transaction(function () use ($db, $t, $id, $upsert): void {
+            $upsert($this->verifiedPhoneKeys()[0] ?? 'dina_user_mobile');
+            if (! $db->table($t)->where('user_id', $id)->where('meta_key', 'billing_phone')->where('meta_value', '!=', '')->exists()) {
+                $upsert('billing_phone');
+            }
+        });
+    }
+
     /** @return list<string> */
     private function verifiedPhoneKeys(): array
     {

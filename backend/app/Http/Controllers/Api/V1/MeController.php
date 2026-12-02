@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerResource;
+use App\Models\Customer;
+use App\Services\OtpService;
 use App\Services\WordPress\UserDirectory;
+use App\Support\Phone;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -39,5 +43,52 @@ class MeController extends Controller
         }
 
         return new CustomerResource($customer);
+    }
+
+    /**
+     * POST /me/phone/otp {phone} → {ttl} — «confirm your mobile» for accounts signed in by e-mail. Refused (409
+     * `phone_taken`) when the number is already the verified mobile of another website account.
+     */
+    public function phoneOtp(Request $request, UserDirectory $users, OtpService $otp): JsonResponse
+    {
+        $phone = $this->phone($request);
+        $this->ensureNotTaken($users, $phone, $request->user());
+
+        return response()->json(['ttl' => $otp->issue($phone)]);
+    }
+
+    /** POST /me/phone/verify {phone, code} → the customer, now with phoneVerified — and the website account knows the number. */
+    public function phoneVerify(Request $request, UserDirectory $users, OtpService $otp): CustomerResource
+    {
+        $phone = $this->phone($request);
+        $request->validate(['code' => ['required', 'string', 'max:10']]);
+        $otp->verify($phone, (string) $request->input('code'));
+        $customer = $request->user();
+        $this->ensureNotTaken($users, $phone, $customer); // again: someone may have verified it meanwhile
+
+        $users->setVerifiedPhone((int) $customer->wp_user_id, $phone);
+        $customer->forceFill(['phone' => $phone, 'phone_verified_at' => now()])->save();
+
+        return new CustomerResource($customer);
+    }
+
+    private function ensureNotTaken(UserDirectory $users, string $phone, Customer $customer): void
+    {
+        $owner = $users->findByPhone($phone); // 409 phone_ambiguous when several accounts have it
+        if ($owner && (int) $owner['id'] !== (int) $customer->wp_user_id) {
+            throw new ApiException(
+                'این شماره موبایل به حساب دیگری در سایت هایپر کتاب متصل است. اگر آن حساب مال شماست، با همین شماره وارد شوید؛ برای یکی کردن حساب‌ها با پشتیبانی تماس بگیرید.',
+                409,
+                ['code' => 'phone_taken'],
+            );
+        }
+    }
+
+    private function phone(Request $request): string
+    {
+        $request->validate(['phone' => ['required', 'string', 'max:30']]);
+
+        return Phone::normalize((string) $request->input('phone'))
+            ?? throw new ApiException('شماره موبایل معتبر نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹', 422);
     }
 }

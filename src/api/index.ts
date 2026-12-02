@@ -63,7 +63,8 @@ export const setOnUnauthorized = (fn: (() => void) | null) => { onUnauthorized =
 const wait = (ms = 600) => new Promise((r) => setTimeout(r, ms));
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-export type ApiUser = { id: string; name: string; phone?: string | null; email?: string | null };
+/** phoneVerified false → an e-mail sign-in whose website account has no SMS-verified mobile yet (ask to confirm one). */
+export type ApiUser = { id: string; name: string; phone?: string | null; email?: string | null; phoneVerified?: boolean };
 
 export type ReviewItem = { id: string; name: string; stars: number; text: string; at: number; mine?: boolean; status?: 'pending' | 'approved' | 'rejected' };
 export type ReviewsData = { summary: { avg: number; count: number }; items: ReviewItem[] };
@@ -146,6 +147,21 @@ export const api = {
     await wait(700);
     if (code === '00000') throw new ApiError('کد واردشده اشتباه است.');
     return { token: 'mock.' + rid(), user: { id: 'HK-48213', name: 'کیان رضایی', phone }, isNew: false };
+  },
+
+  /** POST /me/phone/otp — «confirm your mobile» (signed in by e-mail): SMS a code to the number */
+  async linkPhoneOtp(phone: string): Promise<{ ttl: number }> {
+    if (!isPhone(phone)) throw new ApiError('شماره موبایل معتبر نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹');
+    if (!API.mock) return http('POST', '/me/phone/otp', { phone });
+    await wait();
+    return { ttl: 105 };
+  },
+  /** POST /me/phone/verify — saves the number as the website account's verified mobile */
+  async linkPhoneVerify(phone: string, code: string): Promise<ApiUser> {
+    if (!/^\d{5}$/.test(code)) throw new ApiError('کد تایید ۵ رقمی است.');
+    if (!API.mock) return unwrap(await http<any>('POST', '/me/phone/verify', { phone, code }));
+    await wait(600);
+    return { id: 'HK-48213', name: '', phone, phoneVerified: true };
   },
 
   /** POST /auth/login */

@@ -24,6 +24,8 @@ class CustomerResource extends JsonResource
             'id' => 'HK-'.$this->wp_user_id,
             'name' => (string) $this->name,
             'phone' => $this->phone,
+            // false → the app asks to confirm the mobile, so phone sign-ins find this same account and wallet
+            'phoneVerified' => $this->phone_verified_at !== null,
             'email' => app(CustomerAccounts::class)->publicEmail($this->email),
         ];
     }
