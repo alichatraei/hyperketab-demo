@@ -79,7 +79,7 @@ export default function OrderDetailScreen({ navigation, route }: ScreenProps<'Or
           <Card style={{ gap: 4 }}>
             <T w="bold">ارسال به {o.address.title} · {o.ship === 'courier' ? 'پیک فوری' : 'پست پیشتاز'}</T>
             <T size={13} style={{ lineHeight: 24 }}>{`${o.address.province}، ${o.address.city}، ${o.address.line}، پلاک ${fa(o.address.plaque)}${o.address.unit ? `، واحد ${fa(o.address.unit)}` : ''}`}</T>
-            <T size={12} color={colors.text2}>{o.address.receiver} · {maskPhone(o.address.phone)} · کد پستی {fa(o.address.postal)}</T>
+            <T size={12} color={colors.text2}>{o.address.receiver} – {maskPhone(o.address.phone)} – کد پستی {fa(o.address.postal)}</T>
           </Card>
         ) : null}
 

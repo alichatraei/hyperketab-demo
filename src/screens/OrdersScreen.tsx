@@ -64,7 +64,7 @@ export default function OrdersScreen({ navigation }: ScreenProps<'Orders'>) {
             <Pressable key={o.id} accessibilityRole="link" accessibilityLabel={`سفارش ${o.id}`} onPress={() => navigation.navigate('OrderDetail', { id: o.id })}
               style={({ pressed }) => ({ backgroundColor: colors.soft, borderRadius: 18, padding: 16, gap: 16, opacity: pressed ? 0.85 : 1 })}>
               <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
-                <View><T w="bold" size={15}>سفارش {o.id}</T><T size={12} color={colors.text2}>{faDate(o.at)} · {summary(o)}</T></View>
+                <View><T w="bold" size={15}>سفارش {o.id}</T><T size={12} color={colors.text2}>{faDate(o.at)} – {summary(o)}</T></View>
                 <Pill label={st.label} tone={st.tone} />
               </View>
               {o.items.some((i) => i.format === 'print') && (o.status === 'processing' || o.status === 'shipped') ? <Tracker status={o.status} /> : null}

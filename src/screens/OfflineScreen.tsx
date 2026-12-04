@@ -9,7 +9,7 @@ import type { ScreenProps } from '../navigation';
 
 const size = (mb: number) => (mb >= 1024 ? `${fa((mb / 1024).toFixed(1).replace('.', '٫'))} گیگابایت` : `${fa(Math.round(mb))} مگابایت`);
 
-/** «PDF» / «EPUB» from the format meta («PDF · ۲۲۴ صفحه»), «صوتی» for audiobooks. */
+/** «PDF» / «EPUB» from the format meta («PDF – ۲۲۴ صفحه»), «صوتی» for audiobooks. */
 const fileType = (d: Download) => {
   if (d.format === 'audio') return 'صوتی';
   const meta = formatOf(byId(d.bookId), 'ebook')?.meta ?? '';
@@ -55,8 +55,8 @@ export default function OfflineScreen({ navigation }: ScreenProps<'Offline'>) {
               {sum.audio ? <View style={{ flex: sum.audio, backgroundColor: colors.audio }} /> : null}
             </View>
             <View style={[s.row, { gap: 16 }]}>
-              <View style={[s.row, { gap: 6 }]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.ebook }} /><T size={12} color={colors.text2}>الکترونیک · {size(sum.ebook)}</T></View>
-              <View style={[s.row, { gap: 6 }]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.audio }} /><T size={12} color={colors.text2}>صوتی · {size(sum.audio)}</T></View>
+              <View style={[s.row, { gap: 6 }]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.ebook }} /><T size={12} color={colors.text2}>الکترونیک – {size(sum.ebook)}</T></View>
+              <View style={[s.row, { gap: 6 }]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.audio }} /><T size={12} color={colors.text2}>صوتی – {size(sum.audio)}</T></View>
             </View>
           </Card>
         ) : null}
@@ -80,7 +80,7 @@ export default function OfflineScreen({ navigation }: ScreenProps<'Offline'>) {
                     <Cover book={byId(d.bookId)} width={50} square={d.format === 'audio'} />
                     <View style={{ flex: 1, gap: 3 }}>
                       <T w="bold" numberOfLines={1}>{b.title}</T>
-                      <T size={12} color={colors.text2}>{fileType(d)} · {size(d.mb)}</T>
+                      <T size={12} color={colors.text2}>{fileType(d)} – {size(d.mb)}</T>
                       <View style={[s.row, { gap: 4 }]}>
                         <Icon name={exp ? 'clock' : 'check'} size={14} color={exp ? colors.print : colors.ok} />
                         <T w="medium" size={12} color={exp ? colors.print : colors.ok} style={{ flexShrink: 1 }}>{lic}</T>

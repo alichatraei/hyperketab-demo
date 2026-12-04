@@ -94,12 +94,13 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
     ...reviews,
   ];
   // website products often lack pages/year/author: show only what is known (no "۰" or blank cells)
+  // [value, label, star icon]; no rating cell until someone has reviewed the book
   const stats = ([
-    [fa(ratingAvg.toFixed(1).replace('.', '٫')), `${fa(ratingCount)} نظر`],
+    ratingCount > 0 ? [fa(ratingAvg.toFixed(1).replace('.', '٫')), `${fa(ratingCount)} نظر`, true] : null,
     book.pages ? [fa(book.pages), 'صفحه'] : book.audioDuration ? [book.audioDuration, 'مدت'] : null,
     book.year ? [fa(book.year), 'سال انتشار'] : null,
     book.category ? [book.category, 'دسته'] : null,
-  ] as ([string, string] | null)[]).filter((x): x is [string, string] => !!x);
+  ] as ([string, string, boolean?] | null)[]).filter((x): x is [string, string, boolean?] => !!x);
   const specs = ([
     ['نویسنده', book.author], ['مترجم', book.translator], ['ناشر', book.publisher], ['سال انتشار', book.year ? fa(book.year) : ''],
     ['تعداد صفحات', book.pages ? fa(book.pages) : ''], ['راوی', book.audioDuration ? book.narrator : ''], ['مدت نسخه صوتی', book.audioDuration],
@@ -141,17 +142,17 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
           </Appear>
         </SafeAreaView>
 
-        <Appear delay={160} style={[s.row, { marginHorizontal: 16, paddingVertical: 12 }]}>
-          {stats.map(([v, l], i) => (
+        {stats.length ? <Appear delay={160} style={[s.row, { marginHorizontal: 16, paddingVertical: 12 }]}>
+          {stats.map(([v, l, star], i) => (
             <View key={l} style={{ flex: 1, alignItems: 'center', gap: 2, [PHYS_RIGHT === 'right' ? 'borderRightWidth' : 'borderLeftWidth']: i ? 1 : 0, [PHYS_RIGHT === 'right' ? 'borderRightColor' : 'borderLeftColor']: colors.border }}>
               <View style={[s.row, { gap: 3 }]}>
-                {i === 0 ? <Icon name="star" size={14} color={colors.gold} /> : null}
+                {star ? <Icon name="star" size={14} color={colors.gold} /> : null}
                 <T w="bold" size={15} numberOfLines={1}>{v}</T>
               </View>
               <T size={11.5} color={colors.muted}>{l}</T>
             </View>
           ))}
-        </Appear>
+        </Appear> : null}
 
         <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 10 }}>
           <T w="extrabold" size={17} accessibilityRole="header">نسخه‌ها</T>
@@ -218,13 +219,17 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
               <Icon name="edit" size={16} color={colors.ink} /><T w="bold" size={13.5}>{mine ? 'ویرایش نظر' : 'نوشتن نظر'}</T>
             </Pressable>
           </View>
-          <View style={[s.row, { gap: 16 }]}>
-            <T w="extrabold" size={40} style={{ lineHeight: 52 }}>{fa(ratingAvg.toFixed(1).replace('.', '٫'))}</T>
-            <View style={{ gap: 2 }}>
-              <Stars value={Math.round(ratingAvg)} size={16} />
-              <T size={12.5} color={colors.text2}>از {fa(ratingCount)} نظر</T>
+          {ratingCount > 0 ? (
+            <View style={[s.row, { gap: 16 }]}>
+              <T w="extrabold" size={40} style={{ lineHeight: 52 }}>{fa(ratingAvg.toFixed(1).replace('.', '٫'))}</T>
+              <View style={{ gap: 2 }}>
+                <Stars value={Math.round(ratingAvg)} size={16} />
+                <T size={12.5} color={colors.text2}>از {fa(ratingCount)} نظر</T>
+              </View>
             </View>
-          </View>
+          ) : !allReviews.length ? (
+            <T size={14} color={colors.text2}>هنوز نظری ثبت نشده است. اولین نفری باشید که درباره این کتاب می‌نویسد.</T>
+          ) : null}
           {allReviews.map((r) => (
             <View key={r.id} style={{ gap: 6, padding: 16, borderRadius: 16, backgroundColor: colors.soft, borderWidth: r.mine ? 1 : 0, borderColor: colors.borderStrong }}>
               <View style={[s.row, { gap: 10 }]}>

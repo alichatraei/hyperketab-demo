@@ -103,7 +103,7 @@ export default function CheckoutScreen({ navigation }: ScreenProps<'Checkout'>) 
                 <View style={{ flex: 1 }}>
                   <T w="bold">{address.title}</T>
                   <T size={13} style={{ lineHeight: 24 }}>{`${address.province}، ${address.city}، ${address.line}، پلاک ${fa(address.plaque)}${address.unit ? `، واحد ${fa(address.unit)}` : ''}`}</T>
-                  <T size={12} color={colors.text2}>{address.receiver} · {maskPhone(address.phone)}</T>
+                  <T size={12} color={colors.text2}>{address.receiver} – {maskPhone(address.phone)}</T>
                 </View>
                 <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Addresses', { pick: true })} hitSlop={10}><T w="bold" size={13} color={colors.red}>تغییر</T></Pressable>
               </Card>

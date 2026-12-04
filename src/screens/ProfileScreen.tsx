@@ -9,6 +9,7 @@ import { COUPONS } from '../data/books';
 import { useAppConfig } from '../api/config';
 import { API } from '../api';
 import { isStandalone } from '../web/install';
+import { VERSION } from '../version';
 
 type MenuItem = { icon: string; label: string; to: string; badge?: string; sub?: string };
 
@@ -64,7 +65,7 @@ export default function ProfileScreen() {
             <ListRow icon="chat" label="پشتیبانی" onPress={() => nav.navigate('Support')} />
             <ListRow icon="settings" label="تنظیمات" onPress={() => nav.navigate('Settings')} />
           </Group>
-          <T size={11.5} color={colors.text2} style={{ textAlign: 'center', marginTop: 18 }}>هایپر کتاب · نسخه ۱٫۰٫۰</T>
+          <T size={11.5} color={colors.text2} style={{ textAlign: 'center', marginTop: 18 }}>هایپر کتاب · نسخه {VERSION}</T>
         </ScrollView>
       </SafeAreaView>
     );
@@ -147,7 +148,7 @@ export default function ProfileScreen() {
         <Group style={{ marginHorizontal: 16, marginTop: 14 }}>{darkRow}</Group>
 
         <Button variant="ghost" icon="logout" title="خروج از حساب" style={{ margin: 16, marginBottom: 4 }} onPress={() => setAskLogout(true)} />
-        <T size={11.5} color={colors.text2} style={{ textAlign: 'center' }}>هایپر کتاب · نسخه ۱٫۰٫۰</T>
+        <T size={11.5} color={colors.text2} style={{ textAlign: 'center' }}>هایپر کتاب · نسخه {VERSION}</T>
       </ScrollView>
 
       <Confirm visible={askLogout} title="خروج از حساب" body="از حساب کاربری خود خارج می‌شوید. کتاب‌های خریداری‌شده در حسابتان می‌مانند و با ورود دوباره در دسترس‌اند."

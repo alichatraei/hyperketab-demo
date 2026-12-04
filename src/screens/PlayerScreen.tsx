@@ -148,7 +148,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
         <View style={{ paddingHorizontal: 28, paddingTop: 22 }}>
           <T w="extrabold" size={22} color={ON_DARK}>{book.title}</T>
           <T size={13} color={ON_DARK2}>{book.author}{book.narrator ? ` · راوی: ${book.narrator}` : ''}</T>
-          {ch ? <T w="bold" size={12} color={ON_DARK} style={{ marginTop: 4 }}>{ch.title} · {clock(ch.sec)}</T> : null}
+          {ch ? <T w="bold" size={12} color={ON_DARK} style={{ marginTop: 4 }}>{ch.title} – {clock(ch.sec)}</T> : null}
           {engine.loading ? <T size={12} color={ON_DARK2} style={{ marginTop: 6 }}>در حال آماده‌سازی پخش…</T> : null}
           {engine.error ? (
             <View style={[s.row, { gap: 10, marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)' }]}>

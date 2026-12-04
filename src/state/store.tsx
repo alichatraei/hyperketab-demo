@@ -1,5 +1,5 @@
 // App state. Everything is persisted on the device with AsyncStorage (localStorage on web) so cart,
-// library, orders, notes and settings survive a restart.
+// library, orders, notes and settings survive a restart (the live catalogue's copy: catalogCache.ts).
 // Mock mode (API.mock): a demo account with sample data, all local.
 // Live mode: catalogue, library, wallet (the website's TeraWallet), orders and devices come from the
 // Laravel backend and are refreshed by `sync()`; cart, favourites, addresses and settings stay local.
@@ -10,6 +10,7 @@ import { Book, BOOKS, byId, COUPONS, FormatKey, formatOf, setCatalog } from '../
 import { api, API, ApiUser, couponDiscount, ServerOrder, setOnUnauthorized, setToken } from '../api';
 import { toBook } from '../api/live';
 import { removeAllAudiobooks, removeAudiobook } from '../audio/offline';
+import { readCatalogCache, writeCatalogCache } from './catalogCache';
 import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
 
 export type CartItem = { bookId: string; format: FormatKey; qty: number };
@@ -192,7 +193,6 @@ type Store = Persisted & {
 };
 
 const KEY = API.mock ? 'hk-state-v1' : 'hk-live-v1';
-const CATALOG_KEY = 'hk-catalog-v1';
 const Ctx = createContext<Store | null>(null);
 
 export const MAX_DEVICES = 3;
@@ -210,20 +210,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // live catalogue: the cached copy first (instant start, works offline), then the server's
   const loadCatalog = useCallback(async () => {
     if (API.mock) return;
+    let cached = false;
     try {
-      const raw = await AsyncStorage.getItem(CATALOG_KEY);
+      const raw = await readCatalogCache();
       if (raw) {
         const c = JSON.parse(raw) as { books: Book[]; categories: { key: string; name: string }[] };
         setCatalog(c.books, c.categories);
+        cached = true;
       }
-      const fresh = api.catalog().then((c) => {
-        setCatalog(c.books, c.categories);
-        setCatalogRev((n) => n + 1);
-        AsyncStorage.setItem(CATALOG_KEY, JSON.stringify(c)).catch(() => {});
-      });
-      if (!raw) await fresh; // first start: wait for the real catalogue (sample books are not for sale)
-      else fresh.catch(() => {});
-    } catch {}
+    } catch {} // an unreadable copy is replaced by the server's below
+    const fresh = api.catalog().then((c) => {
+      setCatalog(c.books, c.categories);
+      setCatalogRev((n) => n + 1);
+      writeCatalogCache(JSON.stringify(c)).catch(() => {});
+    }).catch(() => {});
+    if (!cached) await fresh; // first start: wait for the real catalogue (sample books are not for sale)
   }, []);
 
   // hydrate once

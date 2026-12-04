@@ -46,7 +46,7 @@ export default function AddressesScreen({ navigation, route }: ScreenProps<'Addr
                   <T size={13} color={colors.ink} style={{ lineHeight: 23 }}>{addressLine(a)}</T>
                   <View style={[s.row, { gap: 6 }]}>
                     <Icon name="user" size={14} color={colors.text2} />
-                    <T size={12} color={colors.text2}>{a.receiver} · {maskPhone(a.phone)}</T>
+                    <T size={12} color={colors.text2}>{a.receiver} – {maskPhone(a.phone)}</T>
                   </View>
                   <T size={12} color={colors.text2}>کد پستی: {fa(a.postal)}</T>
                 </View>

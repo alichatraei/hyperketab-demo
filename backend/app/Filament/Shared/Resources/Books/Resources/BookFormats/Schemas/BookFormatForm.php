@@ -75,9 +75,9 @@ class BookFormatForm
                             ->label('توضیح کوتاه نسخه')
                             ->maxLength(255)
                             ->placeholder(fn (Get $get): string => match ($get('type')) {
-                                'audio' => 'MP3 · ۶ ساعت و ۱۲ دقیقه',
-                                'print' => 'رقعی · شومیز · ۲۲۴ صفحه',
-                                default => 'PDF · ۲۲۴ صفحه',
+                                'audio' => 'MP3 – ۶ ساعت و ۱۲ دقیقه',
+                                'print' => 'رقعی · شومیز – ۲۲۴ صفحه',
+                                default => 'PDF – ۲۲۴ صفحه',
                             }),
                         TextInput::make('wc_product_id')
                             ->label('شناسه محصول ووکامرس')

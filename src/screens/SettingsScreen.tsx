@@ -6,8 +6,7 @@ import { Button, Confirm, Group, ListRow, Logo, s, Sheet, T, Toggle, TopBar, use
 import { MAX_DEVICES, Settings, useStore } from '../state/store';
 import { API } from '../api';
 import type { ScreenProps } from '../navigation';
-
-const VERSION = '۱٫۰٫۰';
+import { VERSION } from '../version';
 
 const TERMS: [string, string][] = [
   ['مجوز استفاده', 'خرید کتاب الکترونیک یا صوتی، مجوز استفاده شخصی و غیرتجاری از آن را به شما می‌دهد. انتشار، فروش یا کپی فایل‌ها مجاز نیست.'],

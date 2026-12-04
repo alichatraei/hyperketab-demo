@@ -91,7 +91,7 @@ export default function CartScreen() {
               <Card style={{ paddingBottom: 2 }}>
                 <View style={[s.row, { gap: 10, paddingBottom: 12 }]}>
                   <Icon name="truck" size={20} color={colors.text2} />
-                  <View><T w="bold">کتاب‌های چاپی</T><T size={11.5} color={colors.text2}>ارسال پستی · ۲ تا ۴ روز کاری</T></View>
+                  <View><T w="bold">کتاب‌های چاپی</T><T size={11.5} color={colors.text2}>ارسال پستی، ۲ تا ۴ روز کاری</T></View>
                 </View>
                 <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: 12, gap: 8, marginBottom: 12 }}>
                   <T w="medium" size={13} color={offer.unlocked ? colors.ok : colors.ink} style={{ lineHeight: 23 }}>{offer.available ? offer.message : 'هزینه چاپ، بسته‌بندی و ارسال در مرحله بعد محاسبه می‌شود.'}</T>
