@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\ImportWooProducts;
 use App\Models\Book;
 use App\Models\BookFormat;
 use App\Models\Category;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\WordPressDatabase;
 use Tests\TestCase;
 
@@ -147,5 +149,49 @@ class ImportWooProductsTest extends TestCase
         $book->update(['sales' => 50]);
         $this->artisan('hk:import-woo')->assertSuccessful();
         $this->assertSame(50, $book->fresh()->sales);
+    }
+
+    public static function titles(): array
+    {
+        return [
+            ['معرفی و خرید کتاب درمان نشخوار فکری | تکنیک رفع واگویه ذهنی', 'درمان نشخوار فکری', null],
+            ['کتاب اوج پرواز رفتار شناسی DISC', 'اوج پرواز رفتار شناسی DISC', null],
+            ['کتاب حالت را خوب کن، اثر محمد ثابتی _(با مقدمه‌ی کوین ترودو)', 'حالت را خوب کن', 'محمد ثابتی'],
+            ['مدل‌های کسب درامد 100 میلیون دلاری', 'مدل‌های کسب درامد 100 میلیون دلاری', null],
+            ['کتاب رژیم لاغری 2-5 - سریع و راحت لاغر شو', 'رژیم لاغری 2-5', null],
+            ['درمان چاقی که آنها نمیخواهند بدانید| نسخه لاغری بدون دارو و جراحی!', 'درمان چاقی که آنها نمیخواهند بدانید', null],
+            ['کتاب هنر حاضرجوابی و طنازی نوشته پاتریک کینگ | هایپرکتاب', 'هنر حاضرجوابی و طنازی', 'پاتریک کینگ'],
+            ['کتاب دلنوشته های دریایی اثر کاپیتان شهرام طالبی حقیقی', 'دلنوشته های دریایی', 'کاپیتان شهرام طالبی حقیقی'],
+            ['کتاب درونت چه خبره؟', 'درونت چه خبره؟', null],
+            ['کتاب 365 روز بدون تو | از دست دادن، یادآوری و قدرت شروع دوباره', '365 روز بدون تو', null],
+            ['کتاب هنر تنبلی - اثر لایبرری مایندست', 'هنر تنبلی', 'لایبرری مایندست'],
+            ['پک 6 جلدی کتاب های کوین ترودو', 'پک 6 جلدی کتاب های کوین ترودو', null],
+            ['کتاب شازده کوچولو', 'شازده کوچولو', null],
+            // left alone: a one-word name after «کتاب», «کتاب‌های …», «اثر» inside a real title
+            ['کتاب دوم', 'کتاب دوم', null],
+            ['کتاب های ممنوعه جهان', 'کتاب های ممنوعه جهان', null],
+            ['قانون اثر پروانه‌ای در زندگی', 'قانون اثر پروانه‌ای در زندگی', null],
+            ['کتاب اثر مرکب', 'اثر مرکب', null],
+            ['سووشون', 'سووشون', null],
+        ];
+    }
+
+    #[DataProvider('titles')]
+    public function test_cleans_shop_wording_out_of_titles(string $raw, string $title, ?string $author): void
+    {
+        $this->assertSame([$title, $author], ImportWooProducts::cleanTitle($raw));
+    }
+
+    public function test_author_from_the_title_only_when_the_shop_names_none(): void
+    {
+        $simple = $this->term('product_type', 'simple', 'simple');
+        $named = $this->term('pa_book-author', 'لایبرری مایندست', 'mindset');
+        $this->product('کتاب هنر تنبلی - اثر لایبرری مایندست', ['_price' => '50000'], [$simple]);
+        $this->product('کتاب هنر سکوت، اثر نویسنده اشتباه', ['_price' => '60000'], [$simple, $named]);
+
+        $this->artisan('hk:import-woo')->assertSuccessful();
+
+        $this->assertSame('لایبرری مایندست', Book::where('title', 'هنر تنبلی')->value('author'));
+        $this->assertSame('لایبرری مایندست', Book::where('title', 'هنر سکوت')->value('author'));
     }
 }

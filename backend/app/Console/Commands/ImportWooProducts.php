@@ -130,9 +130,10 @@ class ImportWooProducts extends Command
             return null;
         }
         $attr = fn (string $tax) => $terms->where('taxonomy', $tax)->pluck('name')->map(fn ($n) => trim(html_entity_decode($n)))->filter()->values();
+        [$title, $titleAuthor] = self::cleanTitle(html_entity_decode($product->post_title));
 
         $book = [
-            'title' => trim(html_entity_decode($product->post_title)),
+            'title' => $title,
             'slug' => urldecode((string) $product->post_name) ?: 'wc-'.$product->ID,
             'description' => $this->plain($product->post_content ?: $product->post_excerpt),
             'cover_path' => isset($meta['_thumbnail_id']) ? ($thumbs[(int) $meta['_thumbnail_id']] ?? null) : null,
@@ -151,6 +152,9 @@ class ImportWooProducts extends Command
                 'isbn' => Str::limit(Digits::latin($values->first()), 32, ''),
                 default => $values->implode('، '),
             };
+        }
+        if (empty($book['author']) && $titleAuthor) {
+            $book['author'] = $titleAuthor;
         }
 
         $cats = $terms->where('taxonomy', 'product_cat')->reject(fn ($c) => in_array(urldecode($c->slug), ['uncategorized', 'بدون-دسته-بندی', 'دسته-بندی-نشده'], true));
@@ -201,6 +205,39 @@ class ImportWooProducts extends Command
                 $data['format'] + ['wc_product_id' => $wcId],
             );
         });
+    }
+
+    /**
+     * Website product titles carry shop/SEO wording around the book's name:
+     * «معرفی و خرید کتاب X | subtitle», «کتاب X، اثر Y», «کتاب X نوشته Y | هایپرکتاب», «کتاب X - subtitle».
+     * Returns [book title, author named in the title or null]. A bare «کتاب Y» (one word after it) is left alone.
+     */
+    public static function cleanTitle(string $raw): array
+    {
+        $words = fn (string $s) => count(preg_split('/\s+/u', trim($s), -1, PREG_SPLIT_NO_EMPTY));
+        $trim = fn (string $s) => preg_replace('/^[\s،,.\-_–—|]+|[\s،,.\-_–—|]+$/u', '', $s);
+
+        $t = trim(preg_replace('/\s+/u', ' ', $raw));
+        $t = preg_replace('/\s*[|\-–—]\s*هایپر[\s\x{200C}]?کتاب$/u', '', $t); // shop name at the end
+
+        $seo = false;
+        if (preg_match('/^(?:معرفی و )?(?:خرید )?کتاب (?!های?[\s\x{200C}])/u', $t, $m) && $words(mb_substr($t, mb_strlen($m[0]))) >= 2) {
+            $t = mb_substr($t, mb_strlen($m[0]));
+            $seo = true;
+        }
+
+        $author = null;
+        // «X اثر Y» / «X، نوشته Y» / «X - اثر Y»: trusted after the «کتاب» prefix or a separator, and for a 2–6 word name
+        if (preg_match('/^(.+?)(\s*[،,]|\s+[\-–—])?\s+(?:اثر|نوشته(?:\x{200C}?ی)?)\s+(.+)$/u', $t, $m) && ($seo || $m[2] !== '')) {
+            $name = $trim(preg_split('/\s*[|_(\[]|\s+[\-–—]\s+/u', $m[3])[0]);
+            if ($words($name) >= 2 && $words($name) <= 6) {
+                [$t, $author] = [$m[1], $name];
+            }
+        }
+
+        $t = $trim(preg_split('/\s*\|\s*|\s+[\-–—]\s+/u', $t)[0]); // subtitle after « | » or « - »
+
+        return [$t !== '' ? $t : trim($raw), $author];
     }
 
     private function plain(?string $html): string
