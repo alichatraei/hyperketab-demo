@@ -156,13 +156,16 @@ cd /home/julaeico/hkapi && /usr/local/php82/bin/php artisan migrate --force >> s
 > کوپن‌هایی که به محصول یا دسته خاص محدودند، «تخفیف ثابت/درصدی محصول» هستند یا «محدودیت تعداد اقلام» دارند در اپ پذیرفته نمی‌شوند
 > (پیام «فقط در سایت قابل استفاده است»).
 
-در `app.json` اپ:
+اسکریپت‌های خروجی اپ به‌طور پیش‌فرض به همین سرور وصل می‌شوند (`EXPO_PUBLIC_API_BASE=https://api.hyperketab.com/api/v1`):
 
-```json
-"extra": { "api": { "base": "https://api.hyperketab.com/api/v1", "mock": false } }
+```bash
+bash scripts/deploy-pages.sh            # وب‌اپ PWA روی GitHub Pages
+bash scripts/build-android-release.sh   # APK اندروید
 ```
 
-سپس خروجی اندروید/وب را دوباره بگیرید.
+برای بیلد native آیفون همان متغیر را هنگام ساخت از ترمینال بدهید:
+`EXPO_PUBLIC_API_BASE=https://api.hyperketab.com/api/v1 npx expo run:ios --configuration Release`.
+بدون این متغیر (`npx expo start` معمولی) اپ در حالت نمایشی و بدون سرور اجرا می‌شود.
 
 ## آزمایش روی سیستم خودتان (بدون دست زدن به سایت)
 

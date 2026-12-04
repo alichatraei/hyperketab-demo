@@ -1,7 +1,7 @@
 // API layer. Every network call of the app goes through here.
 // `API.mock = true` (default) answers locally so the app is fully usable without a backend.
-// Live mode: set `extra.api = { base: 'https://api.hyperketab.com/api/v1', mock: false }` in app.json —
-// the Laravel backend in backend/ (its routes/api.php is the contract).
+// Live mode: build with EXPO_PUBLIC_API_BASE set (scripts/deploy-pages.sh and scripts/build-android-release.sh
+// do this by default) — the Laravel backend in backend/ (its routes/api.php is the contract).
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { Book, COUPONS, Coupon, FormatKey } from '../data/books';

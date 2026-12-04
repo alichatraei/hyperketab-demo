@@ -1,9 +1,9 @@
-# هایپر کتاب — اپ React Native (نسخه ماک، کامل)
+# هایپر کتاب — اپ React Native
 
 یک کدبیس برای **اندروید**، **iOS (بیلد native برای سیب‌اپ/سیبچه)** و **وب‌اپ PWA آیفون**.
-همه جریان‌ها کامل و قابل استفاده‌اند اما داده‌ها ماک هستند: کاتالوگ در `src/data/books.ts`،
-وضعیت کاربر در `src/state/store.tsx` (روی دستگاه ذخیره می‌شود) و همه درخواست‌های شبکه از `src/api` می‌گذرند
-که در حالت ماک بدون سرور جواب می‌دهد.
+اپ به بک‌اند واقعی (`https://api.hyperketab.com/api/v1`، پوشه `backend/`) وصل است که خودش به سایت
+hyperketab.com (ووکامرس + کیف پول TeraWallet) متصل است. همه درخواست‌های شبکه از `src/api` می‌گذرند؛
+بدون سرور هم اپ در **حالت نمایشی** با داده‌های ماک (`src/data/books.ts`) کامل کار می‌کند — بخش «بک‌اند و حالت واقعی» پایین.
 
 ## اجرا
 
@@ -26,6 +26,7 @@ bash scripts/build-android-release.sh          # APK برای کافه‌باز�
 bash scripts/build-android-release.sh --aab    # AAB برای گوگل‌پلی
 ```
 
+خروجی به سرور واقعی وصل است؛ برای نسخه نمایشی بدون سرور: `EXPO_PUBLIC_API_BASE= bash scripts/build-android-release.sh`.
 اسکریپت رمز کلید را (بدون نمایش) می‌پرسد، `expo prebuild` و Gradle را اجرا می‌کند، خروجی را در `release/hyperketab-<version>-<versionCode>.apk` می‌گذارد و امضا را نشان می‌دهد.
 
 **کلید امضا (خیلی مهم):**
@@ -42,24 +43,28 @@ bash scripts/build-android-release.sh --aab    # AAB برای گوگل‌پلی
 
 ## نسخه آیفون (وب‌اپ PWA) برای تست
 
-لینک دمو: **https://alichatraei.github.io/hyperketab-demo/** (GitHub Pages؛ فقط خروجی build منتشر شده، نه سورس).
+لینک: **https://alichatraei.github.io/hyperketab-demo/** (GitHub Pages؛ فقط خروجی build منتشر شده، نه سورس). به سرور واقعی وصل است.
 
 - **فقط بعد از نصب اجرا می‌شود:** اگر لینک در تب مرورگر باز شود، به‌جای پلتفرم صفحه «نصب روی صفحه اصلی» با راهنمای مخصوص همان دستگاه نشان داده می‌شود (Safari آیفون، مرورگرهای دیگر iOS، مرورگر داخل تلگرام/اینستاگرام، کروم اندروید با دکمه نصب، دسکتاپ). کد: `src/components/InstallGate.tsx`. در حالت توسعه (`expo start`) این صفحه رد می‌شود.
 - صفحه کتاب‌خوان (`reader/index.html`) هم اگر مستقیم باز شود، کتاب و مجوز را بارگذاری نمی‌کند.
 - نصب روی آیفون: لینک را در **Safari** باز کنید ← دکمه اشتراک‌گذاری ← **Add to Home Screen** ← Add.
 
-به‌روزرسانی دمو بعد از هر تغییر:
+به‌روزرسانی بعد از هر تغییر (سرویس‌ورکر نسخه جدید را در اولین باز شدن اپ نصب‌شده بارگذاری می‌کند):
 
 ```bash
 bash scripts/deploy-pages.sh
 ```
+
+برای انتشار نسخه نمایشی بدون سرور: `EXPO_PUBLIC_API_BASE= bash scripts/deploy-pages.sh`.
 
 ### اسکرین‌شات روی آیفون
 
 - **وب‌اپ:** Safari و وب‌اپ‌های صفحه اصلی هیچ راهی برای جلوگیری یا تشخیص اسکرین‌شات ندارند. برای همین روی دستگاه‌های لمسی «نگه دار تا بخوانی» فعال است: صفحه‌ها تار هستند و فقط وقتی انگشت روی صفحه است متن دیده می‌شود. حرکت‌های معمول اسکرین‌شات و ضبط، تصویر تار می‌گیرند؛ اما این کار فقط سخت‌کردن است، نه تضمین، و واترمارک کاربر همچنان روی صفحه‌هاست.
 - **اپ native آیفون:** محافظت واقعی دارد؛ اسکرین‌شات و ضبط صفحه کتاب‌خوان خالی ثبت می‌شود (لایه امن iOS از طریق `react-native-capture-protection`). کتاب‌خوان و نمونه کتاب‌ها داخل خود اپ هستند (`plugins/with-native-reader.js`). نصب روی آیفون واقعی به TestFlight (حساب Apple Developer) یا سیب‌اپ/سیبچه نیاز دارد.
 
-## نسخه نمایشی — چیزهایی که باید بدانید
+## حالت نمایشی (بدون سرور)
+
+این جدول فقط برای حالت نمایشی است (`npx expo start` بدون `EXPO_PUBLIC_API_BASE`، یا خروجی‌هایی که با مقدار خالی ساخته شده‌اند). در حالت واقعی ورود، کد تخفیف، پرداخت (زیبال) و کیف پول از سرور می‌آیند.
 
 | بخش | رفتار ماک |
 |---|---|
@@ -87,8 +92,9 @@ App.tsx                      ناوبری (Stack + تب‌بار سفارشی)،
 src/theme.ts                 توکن‌های رنگ (روشن/تیره)، فونت و قالب‌بندی اعداد/تاریخ فارسی
 src/components/ui.tsx        اجزای مشترک: T, Icon, Button, Chip, Field/Input, Sheet, Confirm, Toast, ListRow, Cover, BookCard, ...
 src/components/iconData.ts   آیکون‌ها و آیکون‌های دسته‌بندی کنواس دیزاین
-src/data/books.ts            کاتالوگ ماک، جستجو، مرتب‌سازی، نظرها، کدهای تخفیف، سؤالات متداول
-src/api/index.ts             لایه API (حالت ماک یا سرور واقعی) — ورود، OTP، کوپن، سفارش، کیف پول، تیکت
+src/data/books.ts            کاتالوگ (ماک، یا کاتالوگ سرور که در حالت واقعی جایگزین می‌شود)، جستجو، مرتب‌سازی، نظرها، سؤالات متداول
+src/api/index.ts             لایه API (حالت نمایشی یا سرور واقعی) — ورود، OTP، کوپن، سفارش، کیف پول، تیکت
+backend/                     بک‌اند Laravel (API، پنل مدیریت و پنل محتوا) — backend/README.md
 src/state/store.tsx          وضعیت اپ + ذخیره‌سازی (AsyncStorage / localStorage)
 src/navigation.ts            نام و پارامتر همه صفحه‌ها
 src/screens/*                ۳۱ صفحه (فروشگاه، خرید، پرداخت، سفارش، کتابخانه، کتاب‌خوان، پخش‌کننده، حساب کاربری، ...)
@@ -117,32 +123,26 @@ scripts/encrypt-book.*       مرحله ورود کتاب: PDF → فایل رم
 
 **محدودیت‌ها:** روی وب/PWA آیفون جلوگیری از اسکرین‌شات ممکن نیست (فقط ردگیری با واترمارک)؛ عکس گرفتن با گوشی دیگر را هیچ سیستمی متوقف نمی‌کند.
 
-## اتصال به بک‌اند (قدم بعد)
+## بک‌اند و حالت واقعی
 
-بک‌اند: WordPress + WooCommerce روی VPS لیارا + پلاگین اختصاصی `hyperketab-api`:
+بک‌اند در پوشه `backend/` است (Laravel 12 + Filament 4)، روی هاست DirectAdmin با آدرس `https://api.hyperketab.com`:
 
-| endpoint (پیشنهادی) | کار |
+| بخش | آدرس / کار |
 |---|---|
-| `POST /wp-json/hyperketab/v1/auth/otp` و `/auth/verify` | ورود با OTP، صدور JWT |
-| `POST /auth/login` | ورود با ایمیل و رمز |
-| `GET /catalog`, `/books/{id}` | از WooCommerce (محصول متغیر با سه نسخه) |
-| `GET /library` | کتاب‌های خریداری‌شده کاربر |
-| `POST /license/{bookId}` | صدور کلید کوتاه‌مدت، گره‌خورده به دستگاه (حداکثر ۳ دستگاه) |
-| `GET /files/{bookId}` | لینک امضاشده و کوتاه‌مدت فایل رمزشده (روی Object Storage) |
-| `GET/POST /annotations/{bookId}` | همگام‌سازی هایلایت و یادداشت |
-| `POST /progress/{bookId}` | صفحه/دقیقه آخر |
+| API اپ | `/api/v1` — قرارداد کامل در `backend/routes/api.php` (توکن Sanctum، هدر `Authorization: Bearer …`) |
+| پنل مدیریت / پنل محتوا | `/admin` و `/content` |
+| حساب کاربری | همان موبایل/ایمیل مشتریان سایت hyperketab.com (وردپرس) |
+| کیف پول | یک کیف پول مشترک با سایت (TeraWallet) |
+| کاتالوگ | از محصولات ووکامرس سایت (`hk:import-woo`)؛ فایل کتاب الکترونیک/صوتی در پنل محتوا |
+| کد تخفیف | همان کوپن‌های ووکامرس سایت |
+| سفارش و پرداخت | درگاه زیبال؛ سفارش پرداخت‌شده در ووکامرس سایت ثبت می‌شود (`hk:push-woo-orders`) |
 
-| `POST /cart/coupon` | اعتبارسنجی کد تخفیف |
-| `POST /orders` | ساخت سفارش WooCommerce و لینک پرداخت |
-| `POST /wallet/topup` | افزایش موجودی کیف پول |
-| `POST /support/tickets` | ثبت تیکت پشتیبانی |
+جزئیات: [backend/README.md](backend/README.md)، راه‌اندازی و به‌روزرسانی روی هاست: [backend/DEPLOY.md](backend/DEPLOY.md).
 
-پرداخت: درگاه شاپرک در مرورگر باز می‌شود و با deep link (`hyperketab://`) برمی‌گردد.
+**انتخاب حالت:** متغیر `EXPO_PUBLIC_API_BASE` هنگام ساخت یا اجرا.
 
-**روشن کردن سرور واقعی:** در `app.json` بخش `extra` را این‌طور تنظیم کنید:
+- `scripts/deploy-pages.sh` و `scripts/build-android-release.sh` به‌طور پیش‌فرض به `https://api.hyperketab.com/api/v1` وصل‌اند؛ با `EXPO_PUBLIC_API_BASE=` (خالی) نسخه نمایشی می‌سازند.
+- آیفون native: `EXPO_PUBLIC_API_BASE=https://api.hyperketab.com/api/v1 npx expo run:ios --configuration Release` (از ترمینال، تا متغیر به بیلد برسد).
+- توسعه: `npx expo start` بدون متغیر حالت نمایشی است؛ برای بک‌اند محلی: `EXPO_PUBLIC_API_BASE=http://localhost:8091/api/v1 npx expo start --web`.
 
-```json
-"extra": { "api": { "base": "https://hyperketab.com/wp-json/hyperketab/v1", "mock": false }, "readerUrl": "https://hyperketab.com/app/reader/index.html" }
-```
-
-همه درخواست‌ها با هدر `Authorization: Bearer <JWT>` ارسال می‌شوند و پیام خطای سرور (`message`) مستقیم به کاربر نشان داده می‌شود.
+پرداخت در مرورگر باز می‌شود و با deep link (`hyperketab://`) یا در وب‌اپ با آدرس بازگشت به اپ برمی‌گردد. پیام خطای سرور (`message`) مستقیم به کاربر نشان داده می‌شود.

@@ -8,6 +8,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Live by default: the app talks to the backend on the host (same as the web build).
+# EXPO_PUBLIC_API_BASE= (empty) builds the offline demo instead.
+export EXPO_PUBLIC_API_BASE="${EXPO_PUBLIC_API_BASE-https://api.hyperketab.com/api/v1}"
+echo "API: ${EXPO_PUBLIC_API_BASE:-(demo mode, no server)}"
+
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 if [ -z "${JAVA_HOME:-}" ] || ! "$JAVA_HOME/bin/java" -version 2>&1 | grep -qE 'version "(17|21)'; then
   for j in /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home; do
