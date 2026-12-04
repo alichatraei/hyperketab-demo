@@ -77,7 +77,7 @@
 | `WC_AUTH` | `basic`؛ اگر هاست هدر Authorization را حذف می‌کند (خطای ۴۰۱ ووکامرس) `query` |
 | `WALLET_DRIVER` | `terawallet_api` (اگر REST ترا والت در دسترس نبود: `terawallet_db`) |
 | `ZIBAL_MERCHANT` | کد مرچنت واقعی (`zibal` فقط حالت آزمایشی است) |
-| `SMS_DRIVER` و کلیدهای آن | `kavenegar` یا `ippanel` |
+| `SMS_DRIVER` و کلیدهای آن | `safirak` (پنل payam.safirak.com): `SAFIRAK_TOKEN` = «برنامه‌نویسان ← توکن امنیتی»، `SAFIRAK_OTP_PATTERN=1467` و `SAFIRAK_OTP_VARIABLE=verification-code` (الگوی فعال «کد تأیید شما در هایپر کتاب …»؛ الگوی ۲۹۶۵ با کلمه `code` هم ساخته شده و پس از تایید سامانه قابل استفاده است)، `SAFIRAK_FROM=21000051112` (خط خدماتی). بعد از تنظیم، `hk:doctor` توکن را بدون ارسال پیامک (با استعلام اعتبار) بررسی می‌کند. پنل‌های دیگر: `kavenegar` یا `ippanel` |
 | `APP_RETURN_URL` | `hyperketab://pay/result` |
 | `HK_ALLOW_SANDBOX` | `false`. با تنظیمات آزمایشی (`APP_DEBUG=true`، `WC_FAKE=true`، کیف پول `fake`، پیامک `log`، مرچنت `zibal`) برنامه در production اجرا نمی‌شود؛ `true` فقط برای اولین آزمایش روی هاست (نوار قرمز «حالت آزمایشی» در پنل‌ها) و بعد حتماً `false` |
 | `HK_EMAIL_SIGNUP` | `false` (ثبت‌نام جدید در اپ فقط با موبایل؛ ورود با ایمیل/رمز کاربران فعلی سایت برقرار است) |

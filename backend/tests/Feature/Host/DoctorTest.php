@@ -33,4 +33,22 @@ class DoctorTest extends ApiTestCase
 
         Http::assertSent(fn (Request $r) => str_contains($r->url(), 'gateway.zibal.ir') && $r['amount'] === 10000);
     }
+
+    public function test_checks_the_safirak_token_with_the_credit_call_without_sending_sms(): void
+    {
+        config(['hyperketab.sms' => ['driver' => 'safirak', 'safirak_token' => 'tok_secret_value', 'safirak_pattern' => '1200',
+            'safirak_from' => '21000051112', 'safirak_variable' => 'code', 'safirak_base' => 'https://api-payamak.com/api/v3/rest']]);
+        Http::fake([
+            'api-payamak.com/api/v3/rest/my/credit' => Http::response(['return' => ['status' => 200, 'message' => 'اعتبار کاربر'], 'data' => ['credit' => 23921554]]),
+            '*' => Http::response([], 200),
+        ]);
+
+        $this->artisan('hk:doctor')
+            ->expectsOutputToContain('✓ pattern 1200 from line 21000051112')
+            ->expectsOutputToContain('✓ token accepted — credit 23,921,554 rial')
+            ->doesntExpectOutputToContain('tok_secret_value')
+            ->assertSuccessful();
+
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'pattern-send'));
+    }
 }

@@ -38,7 +38,7 @@ final class ProductionGuard
             config('app.debug') ? 'APP_DEBUG=true (error pages show code and settings; set APP_DEBUG=false)' : null,
             config('hyperketab.woocommerce.fake') ? 'WC_FAKE=true (nothing is sent to WooCommerce; set WC_FAKE=false)' : null,
             config('hyperketab.wallet.driver') === 'fake' ? 'WALLET_DRIVER=fake (not the website\'s TeraWallet; use terawallet_api or terawallet_db)' : null,
-            config('hyperketab.sms.driver') === 'log' ? 'SMS_DRIVER=log (login codes are only written to the log; use kavenegar or ippanel)' : null,
+            config('hyperketab.sms.driver') === 'log' ? 'SMS_DRIVER=log (login codes are only written to the log; use kavenegar, ippanel or safirak)' : null,
             config('hyperketab.zibal.merchant') === 'zibal' ? 'ZIBAL_MERCHANT=zibal (Zibal sandbox, payments are not real; set the real merchant code)' : null,
         ]));
     }

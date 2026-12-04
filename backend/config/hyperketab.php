@@ -48,13 +48,19 @@ return [
     ],
 
     'sms' => [
-        'driver' => env('SMS_DRIVER', 'log'),                    // log | kavenegar | ippanel
+        'driver' => env('SMS_DRIVER', 'log'),                    // log | kavenegar | ippanel | safirak
         'kavenegar_key' => env('KAVENEGAR_API_KEY'),
         'kavenegar_template' => env('KAVENEGAR_OTP_TEMPLATE', 'hyperketab-otp'),
         'ippanel_key' => env('IPPANEL_API_KEY'),
         'ippanel_pattern' => env('IPPANEL_OTP_PATTERN'),
         'ippanel_from' => env('IPPANEL_FROM'),
         'ippanel_variable' => env('IPPANEL_OTP_VARIABLE', 'code'),
+        // Safirak / «یک پیامک» panel (payam.safirak.com → وب سرویس / الگو / توکن امنیتی)
+        'safirak_token' => env('SAFIRAK_TOKEN'),
+        'safirak_pattern' => env('SAFIRAK_OTP_PATTERN'),
+        'safirak_from' => env('SAFIRAK_FROM'),                  // a «خدماتی» (service) line, e.g. 21000051112
+        'safirak_variable' => env('SAFIRAK_OTP_VARIABLE', 'code'),
+        'safirak_base' => env('SAFIRAK_BASE', 'https://api-payamak.com/api/v3/rest'),
     ],
 
     'otp' => [

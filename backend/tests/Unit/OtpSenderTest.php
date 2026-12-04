@@ -41,4 +41,34 @@ class OtpSenderTest extends TestCase
             && $r->hasHeader('Authorization', 'AccessKey AK')
             && $r['pattern_code'] === 'pat1' && $r['recipient'] === '+989121234567' && $r['values'] === ['code' => '54321']);
     }
+
+    public function test_safirak_pattern_on_the_service_line(): void
+    {
+        config(['hyperketab.sms' => ['driver' => 'safirak', 'safirak_token' => 'TOK', 'safirak_pattern' => '1200', 'safirak_from' => '21000051112',
+            'safirak_variable' => 'code', 'safirak_base' => 'https://api-payamak.com/api/v3/rest']]);
+        Http::fakeSequence('api-payamak.com/*')
+            ->push(['return' => ['status' => 200, 'message' => 'پیام با موفقیت در صف ارسال قرار گرفت'], 'data' => ['messageid' => 1]])
+            ->push(['status' => 404, 'message' => 'الگوی مورد نظر یافت نشد'], 404);
+
+        app(OtpSender::class)->send('09121234567', '54321');
+        Http::assertSent(fn (Request $r) => $r->url() === 'https://api-payamak.com/api/v3/rest/sms/pattern-send'
+            && $r->hasHeader('Authorization', 'TOK')
+            && $r['from'] === '21000051112' && $r['recipients'] === ['09121234567'] && $r['pattern_id'] === 1200 && $r['type'] === 0
+            && json_decode($r['message'], true) === ['code' => '54321']);
+
+        $this->expectExceptionMessage('الگوی مورد نظر یافت نشد');
+        app(OtpSender::class)->send('09121234567', '54321');
+    }
+
+    public function test_safirak_needs_token_pattern_and_line(): void
+    {
+        config(['hyperketab.sms' => ['driver' => 'safirak', 'safirak_token' => 'TOK', 'safirak_pattern' => '', 'safirak_from' => '21000051112']]);
+        Http::fake();
+        $this->expectException(RuntimeException::class);
+        try {
+            app(OtpSender::class)->send('09121234567', '54321');
+        } finally {
+            Http::assertNothingSent();
+        }
+    }
 }

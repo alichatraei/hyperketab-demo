@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Sms\OtpSender;
 use App\Services\WooCommerce\Client as WooCommerce;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -104,10 +105,25 @@ class Doctor extends Command
 
         $this->section('SMS (login codes)');
         $sms = (string) config('hyperketab.sms.driver');
-        $keys = ['kavenegar' => 'kavenegar_key', 'ippanel' => 'ippanel_key'];
+        $keys = ['kavenegar' => 'kavenegar_key', 'ippanel' => 'ippanel_key', 'safirak' => 'safirak_token'];
         $this->check($sms !== 'log', "driver: {$sms}".($sms === 'log' ? ' — codes are written to the log, not sent' : ''), warn: true);
         if (isset($keys[$sms])) {
             $this->check((string) config('hyperketab.sms.'.$keys[$sms]) !== '', "{$sms} API key is set");
+        }
+        if ($sms === 'safirak') {
+            $cfg = config('hyperketab.sms');
+            $this->check((string) $cfg['safirak_pattern'] !== '' && (string) $cfg['safirak_from'] !== '',
+                'pattern '.($cfg['safirak_pattern'] ?: '(SAFIRAK_OTP_PATTERN not set)').' from line '.($cfg['safirak_from'] ?: '(SAFIRAK_FROM not set)'));
+            if ((string) $cfg['safirak_token'] !== '') {
+                try { // the credit call checks the token without sending an SMS
+                    $res = OtpSender::safirakRequest($cfg, 'my/credit');
+                    $ok = (int) ($res->json('return.status') ?? $res->json('status')) === 200;
+                    $this->check($ok, $ok ? 'token accepted — credit '.number_format((float) $res->json('data.credit')).' rial'
+                        : 'token rejected: '.($res->json('return.message') ?? $res->json('message') ?? $res->status()));
+                } catch (Throwable $e) {
+                    $this->check(false, 'Safirak unreachable: '.$this->short($e));
+                }
+            }
         }
 
         $this->newLine();
