@@ -33,9 +33,13 @@ class ImportWooProducts extends Command
         'pa_isbn' => 'isbn',
         'pa_page-number' => 'pages',
         'pa_shamsi-date' => 'year',
+        'pa_date' => 'year', // Gregorian year, only when there is no Persian one
     ];
 
-    private const META = ['_price', '_regular_price', '_sale_price', '_stock', '_manage_stock', '_stock_status', '_thumbnail_id'];
+    private const META = ['_price', '_regular_price', '_sale_price', '_stock', '_manage_stock', '_stock_status', '_thumbnail_id', 'total_sales'];
+
+    /** Shop-wide collections rather than subjects ("all books", "best sellers"): a book's category only when it has no other. */
+    private const COLLECTION = '/^(همه|all\b|uncategor)|پرفروش|best.?sell/iu';
 
     public function handle(): int
     {
@@ -134,6 +138,7 @@ class ImportWooProducts extends Command
             'cover_path' => isset($meta['_thumbnail_id']) ? ($thumbs[(int) $meta['_thumbnail_id']] ?? null) : null,
             'tags' => $attr('product_tag')->all(),
             'status' => 'published',
+            'sales' => max(0, (int) ($meta['total_sales'] ?? 0)),
         ];
         foreach (self::ATTRIBUTES as $tax => $column) {
             $values = $attr($tax);
@@ -149,7 +154,8 @@ class ImportWooProducts extends Command
         }
 
         $cats = $terms->where('taxonomy', 'product_cat')->reject(fn ($c) => in_array(urldecode($c->slug), ['uncategorized', 'بدون-دسته-بندی', 'دسته-بندی-نشده'], true));
-        $cat = $cats->first(fn ($c) => (int) $c->parent !== 0) ?? $cats->first();
+        // most specific subject first: not a shop-wide collection, then a sub-category over a top-level one
+        $cat = $cats->sortBy(fn ($c) => [preg_match(self::COLLECTION, trim(html_entity_decode($c->name)).' '.urldecode($c->slug)) ? 1 : 0, (int) $c->parent !== 0 ? 0 : 1])->first();
 
         $price = (int) round((float) ($meta['_price'] ?? 0));
         $regular = (int) round((float) ($meta['_regular_price'] ?? 0));
@@ -182,6 +188,8 @@ class ImportWooProducts extends Command
             }
             $book = Book::firstOrNew(['wc_product_id' => $wcId]);
             $attrs = $data['book'] + ['category_id' => $categoryId ?? $book->category_id];
+            // the shop's total_sales already counts app orders once they reach WooCommerce; never go backwards
+            $attrs['sales'] = max((int) $book->sales, $attrs['sales']);
             $taken = Book::where('slug', $attrs['slug'])->where(fn ($q) => $q->whereNull('wc_product_id')->orWhere('wc_product_id', '!=', $wcId))->exists();
             if ($taken) {
                 $attrs['slug'] = Str::limit($attrs['slug'], 180, '').'-'.$wcId;

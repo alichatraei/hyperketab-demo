@@ -4,7 +4,7 @@ import { Appear, PressScale } from '../components/motion';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa, isDark, price } from '../theme';
-import { bestsellers, Book, BOOKS, byId, CATEGORIES, discounted, FormatKey, lowestPrice, newest, sortBooks } from '../data/books';
+import { bestsellers, Book, BOOKS, byId, catalogFormats, CATEGORIES, discounted, FormatKey, lowestPrice, newest, sortBooks } from '../data/books';
 import { BookCard, CatIcon, Chip, Cover, HRow, Icon, IconButton, Logo, Progress, s, Section, T } from '../components/ui';
 import { lastOpened, LibItem, useStore } from '../state/store';
 import { API } from '../api';
@@ -123,6 +123,9 @@ export default function HomeScreen() {
   const reading = loggedIn ? lastOpened(library, 'ebook') : undefined;
   const continuing = loggedIn ? [reading, lastOpened(library, 'audio')].filter((x): x is LibItem => !!x) : [];
   const audioBooks = sortBooks(BOOKS.filter((b) => b.audioDuration), 'popular').slice(0, 8);
+  // format chips only for formats on sale, and only when there is more than one to choose from
+  const formats = catalogFormats();
+  const filters = formats.length > 1 ? FILTERS.filter((f) => f.k === 'all' || formats.includes(f.k)) : [];
 
   // free-shipping banner text follows the offers set in the admin panel
   const amountOffer = shippingRules.offers.find((o) => o.active && o.type === 'amount');
@@ -203,11 +206,13 @@ export default function HomeScreen() {
         </Section>
         </Appear>
 
-        <Appear delay={240} style={{ paddingTop: 28 }}>
-          <HRow gap={8}>
-            {FILTERS.map((f) => <Chip key={f.k} label={f.label} active={filter === f.k} onPress={() => setFilter(f.k)} />)}
-          </HRow>
-        </Appear>
+        {filters.length ? (
+          <Appear delay={240} style={{ paddingTop: 28 }}>
+            <HRow gap={8}>
+              {filters.map((f) => <Chip key={f.k} label={f.label} active={filter === f.k} onPress={() => setFilter(f.k)} />)}
+            </HRow>
+          </Appear>
+        ) : null}
 
         {forYou.length ? (
           <Appear delay={300}><Section title="پیشنهاد برای شما" sub="بر اساس کتابخانه و علاقه‌مندی‌هایتان" onAction={() => cats({ sort: 'rating' })}>
@@ -232,7 +237,7 @@ export default function HomeScreen() {
           </View>
         </Section>
 
-        {filter === 'all' || filter === 'audio' ? (
+        {audioBooks.length && (filter === 'all' || filter === 'audio') ? (
           <View style={{ marginTop: 32, backgroundColor: '#1C1917', paddingBottom: 24 }}>
             <View style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 24, paddingBottom: 14 }]}>
               <View style={{ flex: 1 }}>

@@ -8,6 +8,7 @@ import { useStore } from '../state/store';
 import { COUPONS } from '../data/books';
 import { useAppConfig } from '../api/config';
 import { API } from '../api';
+import { isStandalone } from '../web/install';
 
 type MenuItem = { icon: string; label: string; to: string; badge?: string; sub?: string };
 
@@ -59,7 +60,7 @@ export default function ProfileScreen() {
           </Card>
           <Group style={{ marginHorizontal: 16 }}>
             {darkRow}
-            {Platform.OS === 'web' ? <ListRow icon="iosshare" label="نصب وب‌اپ روی آیفون" onPress={() => nav.navigate('Install')} /> : null}
+            {Platform.OS === 'web' && !isStandalone() ? <ListRow icon="iosshare" label="نصب وب‌اپ روی آیفون" onPress={() => nav.navigate('Install')} /> : null}
             <ListRow icon="chat" label="پشتیبانی" onPress={() => nav.navigate('Support')} />
             <ListRow icon="settings" label="تنظیمات" onPress={() => nav.navigate('Settings')} />
           </Group>
@@ -85,7 +86,7 @@ export default function ProfileScreen() {
     ],
     [
       { icon: 'download', label: 'دانلودهای آفلاین', to: 'Offline', sub: downloads.length ? `${fa(downloads.length)} کتاب روی این دستگاه` : undefined },
-      ...(Platform.OS === 'web' ? [{ icon: 'iosshare', label: 'نصب وب‌اپ روی آیفون', to: 'Install' }] : []),
+      ...(Platform.OS === 'web' && !isStandalone() ? [{ icon: 'iosshare', label: 'نصب وب‌اپ روی آیفون', to: 'Install' }] : []),
       ...(invite.enabled ? [{ icon: 'invite', label: 'دعوت از دوستان', to: 'Invite', badge: 'هدیه' }] : []),
       { icon: 'chat', label: 'پشتیبانی', to: 'Support' },
       { icon: 'settings', label: 'تنظیمات', to: 'Settings' },

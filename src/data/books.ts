@@ -203,6 +203,8 @@ export const byId = (id: string) => BOOKS.find((x) => x.id === id) ?? BOOKS[0];
 export const pick = (...ids: string[]) => ids.map(byId);
 export const hasFormat = (book: Book, k: FormatKey) => book.formats.some((f) => f.key === k);
 export const formatOf = (book: Book, k: FormatKey) => book.formats.find((f) => f.key === k);
+/** Formats the catalogue actually sells (the live shop may have only print books for now). */
+export const catalogFormats = (): FormatKey[] => (['ebook', 'audio', 'print'] as FormatKey[]).filter((k) => BOOKS.some((b) => hasFormat(b, k)));
 
 export const FORMAT_LABEL: Record<FormatKey, string> = { ebook: 'الکترونیک', audio: 'صوتی', print: 'چاپی' };
 

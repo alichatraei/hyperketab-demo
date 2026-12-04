@@ -72,7 +72,7 @@ export default function CartScreen() {
 
   return (
     <SafeAreaView style={s.screen} edges={['top']}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 }}><T w="extrabold" size={26} accessibilityRole="header">سبد خرید {cart.length ? <T size={15} color={colors.text2}>· {fa(totals.items)} کتاب</T> : null}</T></View>
+      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 }}><T w="extrabold" size={26} accessibilityRole="header">سبد خرید {cart.length ? <T size={15} color={colors.text2}>{'  '}{fa(totals.items)} کتاب</T> : null}</T></View>
       {cart.length === 0 ? (
         <Empty icon="bag" title="سبد خرید خالی است" sub="کتاب‌های الکترونیک، صوتی و چاپی را از فروشگاه به سبد اضافه کنید." action="مشاهده کتاب‌ها" onAction={() => nav.navigate('Tabs', { screen: 'Home' })} />
       ) : (

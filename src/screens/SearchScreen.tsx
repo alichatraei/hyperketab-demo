@@ -51,7 +51,7 @@ export default function SearchScreen({ navigation, route }: ScreenProps<'Search'
           ListHeaderComponent={<T size={12.5} color={colors.text2} style={{ paddingVertical: 6 }}>{fa(results.length)} نتیجه برای «{q.trim()}»</T>}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.border }} />}
           renderItem={({ item, index }) => (
-            <Appear delay={Math.min(index, 8) * 35} from={8}><BookRow book={item} onPress={() => openBook(item.id)} sub={`${item.author} · ${item.category}`}
+            <Appear delay={Math.min(index, 8) * 35} from={8}><BookRow book={item} onPress={() => openBook(item.id)} sub={[item.author, item.category].filter(Boolean).join(' · ')}
               right={scope === 'library' ? <Icon name="cl" size={18} color={colors.text2} /> : <T w="bold" size={13}>{price(lowestPrice(item).price)}</T>} /></Appear>
           )}
           ListEmptyComponent={<Empty icon="search" title="نتیجه‌ای پیدا نشد" sub="املای عبارت را بررسی کنید یا نام نویسنده، مترجم یا ناشر را امتحان کنید." />}

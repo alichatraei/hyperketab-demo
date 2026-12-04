@@ -259,8 +259,8 @@ export function BookRow({ book, onPress, right, sub }: { book: Book; onPress?: (
       <Cover book={book} width={52} radiusPx={4} />
       <View style={{ flex: 1, gap: 2 }}>
         <T w="bold" size={15} numberOfLines={1}>{book.title}</T>
-        <T size={12.5} color={colors.text2} numberOfLines={1}>{sub ?? book.author}</T>
-        <View style={[s.row, { gap: 10, marginTop: 2 }]}><Rating value={book.rating} /><FormatIcons book={book} /></View>
+        {(sub ?? book.author) ? <T size={12.5} color={colors.text2} numberOfLines={1}>{sub ?? book.author}</T> : null}
+        <View style={[s.row, { gap: 10, marginTop: 2 }]}>{book.rating > 0 ? <Rating value={book.rating} /> : null}<FormatIcons book={book} /></View>
       </View>
       {right}
     </Pressable>

@@ -121,7 +121,31 @@ class ImportWooProductsTest extends TestCase
 
         $this->artisan('hk:import-woo')->assertSuccessful();
 
-        $book = \App\Models\Book::where('title', 'بیندیشید و ثروتمند شوید')->firstOrFail();
+        $book = Book::where('title', 'بیندیشید و ثروتمند شوید')->firstOrFail();
         $this->assertSame('https://hyperketab.com/wp-content/uploads/2026/11/'.rawurlencode('بیندیشید و ثروتمند شوید.webp'), $book->cover_path);
+    }
+
+    public function test_uses_shop_sales_gregorian_year_and_skips_shop_wide_collections(): void
+    {
+        $simple = $this->term('product_type', 'simple', 'simple-3');
+        $all = $this->term('product_cat', 'همه ی کتاب ها', rawurlencode('همه-ی-کتاب-ها'));
+        $best = $this->term('product_cat', 'کتاب های پرفروش', 'novel');
+        $self = $this->term('product_cat', 'توسعه فردی', 'personal-development');
+        $year = $this->term('pa_date', '2019', 'y2019');
+        $a = $this->product('عادت‌های اتمی', ['_price' => '200000', '_regular_price' => '200000', 'total_sales' => '42'], [$simple, $all, $best, $self, $year]);
+        $b = $this->product('فقط در همه', ['_price' => '100000', '_regular_price' => '100000'], [$simple, $all]);
+
+        $this->artisan('hk:import-woo')->assertSuccessful();
+
+        $book = Book::where('wc_product_id', $a)->firstOrFail();
+        $this->assertSame('توسعه فردی', $book->category->name, 'a subject, not «all books» or «best sellers»');
+        $this->assertSame(2019, $book->year);
+        $this->assertSame(42, $book->sales);
+        $this->assertSame('همه ی کتاب ها', Book::where('wc_product_id', $b)->firstOrFail()->category->name, 'a collection when it is the only one');
+
+        // sales never go backwards (app orders count before they reach the shop)
+        $book->update(['sales' => 50]);
+        $this->artisan('hk:import-woo')->assertSuccessful();
+        $this->assertSame(50, $book->fresh()->sales);
     }
 }

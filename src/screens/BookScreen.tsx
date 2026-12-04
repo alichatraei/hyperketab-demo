@@ -93,12 +93,17 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
     ...(mine ? [{ id: 'mine', name: user?.name || 'شما', stars: mine.stars, text: mine.text, at: mine.at, mine: true, pending: mine.pending }] : []),
     ...reviews,
   ];
-  const stats: [string, string][] = [
+  // website products often lack pages/year/author: show only what is known (no "۰" or blank cells)
+  const stats = ([
     [fa(ratingAvg.toFixed(1).replace('.', '٫')), `${fa(ratingCount)} نظر`],
-    book.pages ? [fa(book.pages), 'صفحه'] : [book.audioDuration ?? '—', 'مدت'],
-    [fa(book.year), 'سال انتشار'],
-    [book.category, 'دسته'],
-  ];
+    book.pages ? [fa(book.pages), 'صفحه'] : book.audioDuration ? [book.audioDuration, 'مدت'] : null,
+    book.year ? [fa(book.year), 'سال انتشار'] : null,
+    book.category ? [book.category, 'دسته'] : null,
+  ] as ([string, string] | null)[]).filter((x): x is [string, string] => !!x);
+  const specs = ([
+    ['نویسنده', book.author], ['مترجم', book.translator], ['ناشر', book.publisher], ['سال انتشار', book.year ? fa(book.year) : ''],
+    ['تعداد صفحات', book.pages ? fa(book.pages) : ''], ['راوی', book.audioDuration ? book.narrator : ''], ['مدت نسخه صوتی', book.audioDuration],
+  ] as [string, string | undefined | null][]).filter((x): x is [string, string] => !!x[1]);
 
   return (
     <View style={s.screen}>
@@ -125,10 +130,14 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
           <Appear from={28} style={{ alignItems: 'center', marginTop: 8 }}><Cover book={book} width={164} radiusPx={6} /></Appear>
           <Appear delay={90} style={{ alignItems: 'center', gap: 4, paddingTop: 20, paddingHorizontal: 24 }}>
             <T w="extrabold" size={24} style={{ textAlign: 'center', lineHeight: 36 }} accessibilityRole="header">{book.title}</T>
-            <Pressable accessibilityRole="link" accessibilityLabel={`کتاب‌های ${book.author}`} onPress={() => navigation.navigate('Search', { q: book.author })} hitSlop={6}>
-              <T w="medium" size={15} color={colors.ink} style={{ textDecorationLine: 'underline', textDecorationColor: colors.borderStrong }}>{book.author}</T>
-            </Pressable>
-            <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>{[book.translator ? `ترجمه ${book.translator}` : '', book.publisher].filter(Boolean).join(' · ')}</T>
+            {book.author ? (
+              <Pressable accessibilityRole="link" accessibilityLabel={`کتاب‌های ${book.author}`} onPress={() => navigation.navigate('Search', { q: book.author })} hitSlop={6}>
+                <T w="medium" size={15} color={colors.ink} style={{ textDecorationLine: 'underline', textDecorationColor: colors.borderStrong }}>{book.author}</T>
+              </Pressable>
+            ) : null}
+            {book.translator || book.publisher ? (
+              <T size={13} color={colors.text2} style={{ textAlign: 'center' }}>{[book.translator ? `ترجمه ${book.translator}` : '', book.publisher].filter(Boolean).join(' · ')}</T>
+            ) : null}
           </Appear>
         </SafeAreaView>
 
@@ -189,19 +198,18 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
           </View>
         </View>
 
-        <View style={{ paddingHorizontal: 16, paddingTop: 32, gap: 10 }}>
-          <T w="extrabold" size={17} accessibilityRole="header">مشخصات</T>
-          <View>
-            {[
-              ['نویسنده', book.author], book.translator ? ['مترجم', book.translator] : null, ['ناشر', book.publisher], ['سال انتشار', fa(book.year)],
-              book.pages ? ['تعداد صفحات', fa(book.pages)] : null, book.narrator && book.audioDuration ? ['راوی', book.narrator] : null, book.audioDuration ? ['مدت نسخه صوتی', book.audioDuration] : null,
-            ].filter((x): x is string[] => !!x).map(([k, v], i) => (
-              <View key={k} style={[s.row, { justifyContent: 'space-between', minHeight: 44, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}>
-                <T size={14} color={colors.text2}>{k}</T><T w="medium" size={14}>{v}</T>
-              </View>
-            ))}
+        {specs.length ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 32, gap: 10 }}>
+            <T w="extrabold" size={17} accessibilityRole="header">مشخصات</T>
+            <View>
+              {specs.map(([k, v], i) => (
+                <View key={k} style={[s.row, { justifyContent: 'space-between', gap: 16, minHeight: 44, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}>
+                  <T size={14} color={colors.text2}>{k}</T><T w="medium" size={14} style={{ flexShrink: 1, textAlign: 'left' }}>{v}</T>
+                </View>
+              ))}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         <View style={{ paddingHorizontal: 16, paddingTop: 32, gap: 14 }}>
           <View style={[s.row, { justifyContent: 'space-between' }]}>

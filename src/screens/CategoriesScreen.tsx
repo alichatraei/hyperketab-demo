@@ -3,13 +3,12 @@ import { FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'reac
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fa } from '../theme';
-import { BOOKS, CATEGORIES, FormatKey, lowestPrice, SORTS, SortKey, sortBooks } from '../data/books';
+import { BOOKS, catalogFormats, CATEGORIES, FormatKey, lowestPrice, SORTS, SortKey, sortBooks } from '../data/books';
 import { BookCard, Button, CatIcon, Chip, Empty, Icon, IconButton, s, Segmented, Sheet, T } from '../components/ui';
 import { useStore } from '../state/store';
 import type { Tabs } from '../navigation';
 import { Appear } from '../components/motion';
 
-const FMTS = ['همه', 'الکترونیک', 'صوتی', 'چاپی'];
 const FMT_KEY: Record<string, FormatKey | undefined> = { الکترونیک: 'ebook', صوتی: 'audio', چاپی: 'print' };
 const KEY_FMT: Record<FormatKey, string> = { ebook: 'الکترونیک', audio: 'صوتی', print: 'چاپی' };
 const PRICES = [
@@ -32,6 +31,7 @@ export default function CategoriesScreen() {
   const [priceK, setPriceK] = useState('all');
   const [minRating, setMinRating] = useState(0);
   const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
+  const fmts = ['همه', ...catalogFormats().map((k) => KEY_FMT[k])];
   const colW = (Math.min(useWindowDimensions().width, 900) - 48) / 2;
 
   // Another screen deep-linked into this tab with new params (home banners, category tiles, search…):
@@ -88,7 +88,7 @@ export default function CategoriesScreen() {
                 );
               })}
             </ScrollView>
-            <View style={{ paddingHorizontal: 16 }}><Segmented items={FMTS} value={fmt} onChange={setFmt} /></View>
+            {fmts.length > 2 ? <View style={{ paddingHorizontal: 16 }}><Segmented items={fmts} value={fmt} onChange={setFmt} /></View> : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
               <Pressable accessibilityRole="button" onPress={() => setSheet('filter')} style={[s.row, { gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 99, backgroundColor: activeFilters ? colors.ink : colors.soft }]}>
                 <Icon name="filter" size={16} color={activeFilters ? colors.bg : colors.ink} /><T w="bold" size={13} color={activeFilters ? colors.bg : colors.ink}>فیلترها{activeFilters ? ` (${fa(activeFilters)})` : ''}</T>

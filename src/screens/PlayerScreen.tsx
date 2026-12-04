@@ -197,7 +197,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
         {!owned ? (
           <View style={{ margin: 22, marginBottom: 0, padding: 14, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)', gap: 10 }}>
             <T w="bold" color={ON_DARK}>{sampleEnded ? 'پایان نمونه رایگان' : `در حال شنیدن ${sampleLen} نمونه رایگان`}</T>
-            <T size={12.5} color={ON_DARK2}>نسخه کامل: {book.audioDuration} · {price(formatOf(book, 'audio')?.price ?? 0)} تومان</T>
+            <T size={12.5} color={ON_DARK2}>نسخه کامل: {book.audioDuration} – {price(formatOf(book, 'audio')?.price ?? 0)} تومان</T>
             <Button title={inCart(book.id, 'audio') ? 'مشاهده سبد خرید' : 'خرید نسخه کامل'} icon="bag" small onPress={buy} />
           </View>
         ) : null}
@@ -244,7 +244,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
       <Sheet visible={sheet === 'bookmarks'} onClose={() => setSheet(null)} title="نشانک‌ها"
         footer={<Button title={`نشانک در ${clock(pos)}`} icon="bookmark" onPress={() => { addBookmark(book.id, pos); toast('نشانک اضافه شد', 'bookmark'); }} />}>
         {marks.length ? marks.map((b, i) => (
-          <ListRow key={b.id} first={!i} icon="bookmarkf" label={`${clock(b.sec)} · ${chapters.find((c) => b.sec >= c.start && b.sec < c.start + c.sec)?.title ?? ''}`} sub={faDate(b.at)}
+          <ListRow key={b.id} first={!i} icon="bookmarkf" label={`${clock(b.sec)} – ${chapters.find((c) => b.sec >= c.start && b.sec < c.start + c.sec)?.title ?? ''}`} sub={faDate(b.at)}
             onPress={() => { seek(b.sec); setSheet(null); }} right={<IconButton name="trash" label="حذف نشانک" color={colors.text2} onPress={() => removeBookmark(b.id)} />} />
         )) : <T color={colors.text2} style={{ textAlign: 'center', padding: 16 }}>هنوز نشانکی نگذاشته‌اید. هر جا خواستید برگردید، نشانک بگذارید.</T>}
       </Sheet>
