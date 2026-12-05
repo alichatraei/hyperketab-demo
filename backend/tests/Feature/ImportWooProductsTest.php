@@ -194,4 +194,100 @@ class ImportWooProductsTest extends TestCase
         $this->assertSame('لایبرری مایندست', Book::where('title', 'هنر تنبلی')->value('author'));
         $this->assertSame('لایبرری مایندست', Book::where('title', 'هنر سکوت')->value('author'));
     }
+
+    public function test_bookfix_editions_are_upcoming_until_their_file_is_uploaded(): void
+    {
+        $simple = $this->term('product_type', 'simple', 'simple');
+        $a = $this->product('اول عاشق خودت باش', ['_price' => '160000', '_regular_price' => '160000',
+            '_bookfix_app_audio_price' => '1500000', '_bookfix_app_pdf_price' => '۱۵۰,۰۰۰', '_bookfix_app_summary_price' => ''], [$simple]);
+        $b = $this->product('عادت‌های اتمی', ['_price' => '200000', '_bookmulti_pdf_price' => '90000', '_bookfix_app_summary_enabled' => 'no'], [$simple]);
+
+        $this->artisan('hk:import-woo')->assertSuccessful();
+
+        $book = Book::where('wc_product_id', $a)->firstOrFail();
+        $formats = $book->formats()->get()->keyBy('type');
+        $this->assertSame(['audio', 'ebook', 'print'], $formats->keys()->sort()->values()->all()); // no summary: no price on the site
+        $this->assertSame([1500000, true, null], [$formats['audio']->price, $formats['audio']->is_active, $formats['audio']->wc_product_id]);
+        $this->assertSame([150000, 'PDF'], [$formats['ebook']->price, $formats['ebook']->meta]);
+        $this->assertSame(90000, BookFormat::whereHas('book', fn ($q) => $q->where('wc_product_id', $b))->where('type', 'ebook')->value('price')); // older BookFix price
+
+        // no files yet: only print can be bought; the digital editions are listed as upcoming
+        $this->getJson("/api/v1/books/{$book->id}")->assertOk()
+            ->assertJsonPath('formats.*.key', ['print'])
+            ->assertJsonPath('upcoming', [['key' => 'ebook', 'price' => 150000], ['key' => 'audio', 'price' => 1500000]])
+            ->assertJsonPath('wcId', (string) $a);
+        $this->getJson('/api/v1/catalog?fmt=ebook')->assertOk()->assertJsonCount(0, 'data');
+
+        // the PDF is uploaded in the admin panel; a summary gets a price; audio is switched off on the site
+        $formats['ebook']->forceFill(['file_path' => 'books/1.enc.json'])->save();
+        $this->wp()->table('wp_postmeta')->where('post_id', $a)->where('meta_key', '_bookfix_app_summary_price')->update(['meta_value' => '45000']);
+        $this->wp()->table('wp_postmeta')->insert(['post_id' => $a, 'meta_key' => '_bookfix_app_audio_enabled', 'meta_value' => 'no']);
+        $this->artisan('hk:import-woo')->assertSuccessful();
+
+        $this->getJson("/api/v1/books/{$book->id}")->assertOk()
+            ->assertJsonPath('formats.*.key', ['ebook', 'print'])
+            ->assertJsonPath('upcoming', [['key' => 'summary', 'price' => 45000]]);
+        $this->assertFalse($book->formats()->where('type', 'audio')->value('is_active'));
+        $this->assertSame('books/1.enc.json', $book->formats()->where('type', 'ebook')->value('file_path')); // files are never touched
+    }
+
+    public function test_a_price_set_only_in_the_admin_panel_is_kept(): void
+    {
+        $simple = $this->term('product_type', 'simple', 'simple');
+        $id = $this->product('سووشون', ['_price' => '150000'], [$simple]);
+        $this->artisan('hk:import-woo')->assertSuccessful();
+        $book = Book::where('wc_product_id', $id)->firstOrFail();
+        BookFormat::create(['book_id' => $book->id, 'type' => 'audio', 'price' => 70000, 'is_active' => true]);
+
+        $this->artisan('hk:import-woo')->assertSuccessful(); // BookFix shows the edition, but has no price for it
+
+        $this->assertSame([70000, true], [$book->formats()->where('type', 'audio')->value('price'), (bool) $book->formats()->where('type', 'audio')->value('is_active')]);
+    }
+
+    public function test_books_whose_product_left_the_shop_are_hidden_but_admin_drafts_stay_drafts(): void
+    {
+        [$a, $b] = $this->seedShop();
+        $this->artisan('hk:import-woo')->assertSuccessful();
+
+        $this->wp()->table('wp_posts')->where('ID', $b)->update(['post_status' => 'trash']);
+        $this->artisan('hk:import-woo')->expectsOutputToContain('1 skipped, 1 hidden')->assertSuccessful();
+        $hidden = Book::where('wc_product_id', $b)->firstOrFail();
+        $this->assertSame('draft', $hidden->status);
+        $this->assertNotNull($hidden->wc_hidden_at);
+
+        $this->wp()->table('wp_posts')->where('ID', $b)->update(['post_status' => 'publish']);
+        Book::where('wc_product_id', $a)->update(['status' => 'draft']); // hidden by an admin
+        $this->artisan('hk:import-woo')->expectsOutputToContain('0 hidden')->assertSuccessful();
+
+        $this->assertSame(['published', null], [$hidden->fresh()->status, $hidden->fresh()->wc_hidden_at]);
+        $this->assertSame('draft', Book::where('wc_product_id', $a)->value('status'));
+    }
+
+    public function test_single_products_from_the_website_hook(): void
+    {
+        [$a, $b] = $this->seedShop();
+
+        $this->artisan('hk:import-woo', ['--product' => [(string) $a]])->expectsOutputToContain('1 products: 1 created')->assertSuccessful();
+        $this->assertSame([$a], Book::pluck('wc_product_id')->map(fn ($v) => (int) $v)->all());
+
+        $this->postJson('/api/v1/hooks/products', ['ids' => [$b, $b]])->assertOk()->assertJsonPath('ok', true);
+        $this->assertSame(2, Book::count());
+
+        $this->wp()->table('wp_posts')->where('ID', $a)->update(['post_status' => 'draft']);
+        $this->postJson('/api/v1/hooks/products', ['ids' => [$a]])->assertOk();
+        $this->assertSame('draft', Book::where('wc_product_id', $a)->value('status'));
+
+        $this->postJson('/api/v1/hooks/products', ['ids' => ['x']])->assertStatus(422);
+        $this->postJson('/api/v1/hooks/products', [])->assertStatus(422);
+    }
+
+    public function test_bookfix_prices(): void
+    {
+        $this->assertSame(1500000, ImportWooProducts::bookfixPrice('1,500,000'));
+        $this->assertSame(150000, ImportWooProducts::bookfixPrice('۱۵۰٬۰۰۰'));
+        $this->assertSame(99000, ImportWooProducts::bookfixPrice('99000.4'));
+        $this->assertNull(ImportWooProducts::bookfixPrice(''));
+        $this->assertNull(ImportWooProducts::bookfixPrice('0')); // free: not sold in the app
+        $this->assertNull(ImportWooProducts::bookfixPrice('قیمت'));
+    }
 }

@@ -11,7 +11,8 @@ export type Tabs = {
 
 export type RootStack = {
   Tabs: NavigatorScreenParams<Tabs> | undefined;
-  Book: { id: string };
+  /** fmt: the edition to select (a website link may name one) */
+  Book: { id: string; fmt?: 'ebook' | 'audio' | 'print' };
   Reader: { id: string };
   Player: { id: string };
   Search: { q?: string; scope?: 'library' } | undefined;

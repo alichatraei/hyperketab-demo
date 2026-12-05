@@ -16,10 +16,20 @@ use Illuminate\Support\Str;
  * Imports the website's published WooCommerce products as books with a print format linked by
  * wc_product_id (books.wc_product_id and book_formats.wc_product_id). Safe to run again: it updates.
  * Reads the 'wordpress' connection directly: wp_posts, wp_postmeta, terms (product_cat, product_tag, pa_*).
+ *
+ * Digital editions come from the website's BookFix plugin (product meta _bookfix_app_{audio,pdf,summary}_price
+ * and _enabled): audio → audio, pdf → ebook, summary → summary. Only their price and on/off state are imported;
+ * the content is uploaded in the admin panel, and until then the app shows the edition as «به‌زودی».
+ * A book whose product is no longer published (or no longer a simple product) is hidden; it comes back when the
+ * product does. Runs every 10 minutes from cron, and for single products when the website reports a change
+ * (POST /api/v1/hooks/products → --product=…).
  */
 class ImportWooProducts extends Command
 {
-    protected $signature = 'hk:import-woo {--limit= : import at most this many products} {--dry-run : show what would change, write nothing}';
+    protected $signature = 'hk:import-woo
+        {--product=* : only these WooCommerce product ids (comma-separated too); one no longer in the shop hides its book}
+        {--limit= : import at most this many products}
+        {--dry-run : show what would change, write nothing}';
 
     protected $description = 'Import WooCommerce products (print books) from the website database';
 
@@ -38,6 +48,12 @@ class ImportWooProducts extends Command
 
     private const META = ['_price', '_regular_price', '_sale_price', '_stock', '_manage_stock', '_stock_status', '_thumbnail_id', 'total_sales'];
 
+    /** BookFix edition → app format type */
+    private const BOOKFIX = ['audio' => 'audio', 'pdf' => 'ebook', 'summary' => 'summary'];
+
+    /** format line shown under the edition in the app, for editions the importer creates */
+    private const EDITION_META = ['ebook' => 'PDF', 'audio' => null, 'summary' => null];
+
     /** Shop-wide collections rather than subjects ("all books", "best sellers"): a book's category only when it has no other. */
     private const COLLECTION = '/^(همه|all\b|uncategor)|پرفروش|best.?sell/iu';
 
@@ -47,19 +63,24 @@ class ImportWooProducts extends Command
         $p = config('hyperketab.wordpress.prefix');
         $dry = (bool) $this->option('dry-run');
         $limit = $this->option('limit') !== null ? max(0, (int) $this->option('limit')) : null;
+        $only = collect($this->option('product'))->flatMap(fn ($v) => explode(',', (string) $v))
+            ->map(fn ($v) => (int) trim($v))->filter(fn ($v) => $v > 0)->unique()->values();
 
         $query = $db->table($p.'posts')->where('post_type', 'product')->where('post_status', 'publish')->orderBy('ID')
             ->select(['ID', 'post_title', 'post_name', 'post_content', 'post_excerpt', 'post_date_gmt']);
-        if ($limit !== null) {
+        if ($only->isNotEmpty()) {
+            $query->whereIn('ID', $only->all());
+        } elseif ($limit !== null) {
             $query->limit($limit);
         }
         $products = $query->get();
-        $stats = ['created' => 0, 'updated' => 0, 'skipped' => 0];
+        $stats = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'hidden' => 0];
         $rows = [];
+        $imported = [];
 
         foreach ($products->chunk(100) as $chunk) {
             $ids = $chunk->pluck('ID')->all();
-            $meta = $db->table($p.'postmeta')->whereIn('post_id', $ids)->whereIn('meta_key', self::META)->get()
+            $meta = $db->table($p.'postmeta')->whereIn('post_id', $ids)->whereIn('meta_key', self::metaKeys())->get()
                 ->groupBy('post_id')->map(fn ($m) => $m->pluck('meta_value', 'meta_key'));
             $thumbIds = $meta->map(fn ($m) => (int) ($m['_thumbnail_id'] ?? 0))->filter()->unique()->values()->all();
             $thumbs = $this->coverUrls($db, $p, $thumbIds);
@@ -69,25 +90,95 @@ class ImportWooProducts extends Command
                 $data = $this->map($product, $meta->get($product->ID, collect()), $thumbs, $terms->get($product->ID, collect()));
                 if ($data === null) {
                     $stats['skipped']++;
-                    $rows[] = [$product->ID, Str::limit($product->post_title, 40), '—', 'skipped (not a simple product)'];
+                    $rows[] = [$product->ID, Str::limit($product->post_title, 40), '—', '—', 'skipped (not a simple product)'];
 
                     continue;
                 }
+                $imported[] = (int) $product->ID;
                 $exists = Book::where('wc_product_id', $product->ID)->exists();
                 $stats[$exists ? 'updated' : 'created']++;
-                $rows[] = [$product->ID, Str::limit($data['book']['title'], 40), number_format($data['format']['price']), $exists ? 'update' : 'create'];
+                $rows[] = [$product->ID, Str::limit($data['book']['title'], 40), number_format($data['format']['price']), self::editionsLabel($data['editions']), $exists ? 'update' : 'create'];
                 if (! $dry) {
                     $this->save($product->ID, $data);
                 }
             }
         }
 
-        if ($this->output->isVerbose() || $dry) {
-            $this->table(['WC id', 'title', 'price', 'action'], $rows);
+        // products that left the shop (unpublished, trashed, deleted, no longer simple): hide their books.
+        // A full run only does this when it found products, so an empty or unreachable shop hides nothing.
+        $gone = match (true) {
+            $only->isNotEmpty() => $only->diff($imported)->values(),
+            $limit === null && $imported !== [] => Book::whereNotNull('wc_product_id')->whereNotIn('wc_product_id', $imported)->pluck('wc_product_id'),
+            default => collect(),
+        };
+        foreach (Book::whereIn('wc_product_id', $gone->all())->where('status', 'published')->get() as $book) {
+            $stats['hidden']++;
+            $rows[] = [$book->wc_product_id, Str::limit($book->title, 40), '—', '—', 'hide (not in the shop)'];
+            if (! $dry) {
+                $book->update(['status' => 'draft', 'wc_hidden_at' => now()]);
+            }
         }
-        $this->info(($dry ? '[dry run] ' : '')."{$products->count()} products: {$stats['created']} created, {$stats['updated']} updated, {$stats['skipped']} skipped.");
+
+        if ($this->output->isVerbose() || $dry) {
+            $this->table(['WC id', 'title', 'price', 'editions', 'action'], $rows);
+        }
+        $this->info(($dry ? '[dry run] ' : '')."{$products->count()} products: {$stats['created']} created, {$stats['updated']} updated, {$stats['skipped']} skipped, {$stats['hidden']} hidden.");
 
         return self::SUCCESS;
+    }
+
+    /** @return list<string> */
+    private static function metaKeys(): array
+    {
+        $keys = self::META;
+        foreach (array_keys(self::BOOKFIX) as $edition) {
+            array_push($keys, "_bookfix_app_{$edition}_enabled", "_bookfix_app_{$edition}_price", "_bookmulti_{$edition}_price");
+        }
+
+        return $keys;
+    }
+
+    /**
+     * BookFix editions of a product, as BookFix itself reads them: an edition is on unless its _enabled meta says
+     * otherwise (older products have none), and its price is the app price, else the plugin's older per-edition price.
+     *
+     * @return array<string, array{enabled: bool, price: ?int}> app format type → state
+     */
+    public static function editions(Collection $meta): array
+    {
+        $out = [];
+        foreach (self::BOOKFIX as $edition => $type) {
+            $flag = (string) ($meta["_bookfix_app_{$edition}_enabled"] ?? '');
+            $raw = (string) ($meta["_bookfix_app_{$edition}_price"] ?? '');
+            if ($raw === '') {
+                $raw = (string) ($meta["_bookmulti_{$edition}_price"] ?? '');
+            }
+            $out[$type] = ['enabled' => $flag === '' || $flag === 'yes', 'price' => self::bookfixPrice($raw)];
+        }
+
+        return $out;
+    }
+
+    /** «1,500,000» / «۱۵۰۰۰۰» → 1500000; empty, not a number or free (0) → null */
+    public static function bookfixPrice(string $raw): ?int
+    {
+        $raw = str_replace([',', '٬', ' '], '', Digits::latin(str_replace('٫', '.', trim($raw))));
+
+        return is_numeric($raw) && (float) $raw >= 1 ? (int) round((float) $raw) : null;
+    }
+
+    private static function editionsLabel(array $editions): string
+    {
+        $parts = [];
+        foreach ($editions as $type => $e) {
+            if (! $e['enabled']) {
+                $parts[] = "{$type} off";
+            } elseif ($e['price']) {
+                $parts[] = $type.' '.number_format($e['price']);
+            }
+        }
+
+        return $parts ? implode(', ', $parts) : '—';
     }
 
     /** @return Collection<int, Collection> product id → term rows (taxonomy, name, slug, parent) */
@@ -172,6 +263,7 @@ class ImportWooProducts extends Command
 
         return [
             'book' => $book,
+            'editions' => self::editions($meta),
             'category' => $cat ? ['name' => trim(html_entity_decode($cat->name)), 'slug' => urldecode($cat->slug)] : null,
             'format' => [
                 'price' => max(0, $price),
@@ -191,7 +283,10 @@ class ImportWooProducts extends Command
                 $categoryId = Category::firstOrCreate(['slug' => $data['category']['slug']], ['name' => $data['category']['name']])->id;
             }
             $book = Book::firstOrNew(['wc_product_id' => $wcId]);
-            $attrs = $data['book'] + ['category_id' => $categoryId ?? $book->category_id];
+            $attrs = $data['book'] + ['category_id' => $categoryId ?? $book->category_id, 'wc_hidden_at' => null];
+            if ($book->exists && $book->status !== 'published' && $book->wc_hidden_at === null) {
+                unset($attrs['status']); // set to draft by an admin, not by this importer: stays hidden
+            }
             // the shop's total_sales already counts app orders once they reach WooCommerce; never go backwards
             $attrs['sales'] = max((int) $book->sales, $attrs['sales']);
             $taken = Book::where('slug', $attrs['slug'])->where(fn ($q) => $q->whereNull('wc_product_id')->orWhere('wc_product_id', '!=', $wcId))->exists();
@@ -204,6 +299,18 @@ class ImportWooProducts extends Command
                 ['book_id' => $book->id, 'type' => 'print'],
                 $data['format'] + ['wc_product_id' => $wcId],
             );
+
+            // BookFix editions: a price on the website sets the app's price; switched off there hides it here;
+            // no price leaves the edition as it is (e.g. priced in the admin panel). Files are never touched.
+            foreach ($data['editions'] as $type => $e) {
+                $format = BookFormat::where('book_id', $book->id)->where('type', $type)->first();
+                if ($e['enabled'] && $e['price']) {
+                    $format ??= new BookFormat(['book_id' => $book->id, 'type' => $type, 'meta' => self::EDITION_META[$type]]);
+                    $format->fill(['price' => $e['price'], 'is_active' => true])->save();
+                } elseif (! $e['enabled'] && $format?->is_active) {
+                    $format->update(['is_active' => false]);
+                }
+            }
         });
     }
 

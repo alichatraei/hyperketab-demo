@@ -399,7 +399,7 @@ class OrderService
             throw new ApiException('سبد خرید خالی است.');
         }
 
-        $formats = BookFormat::with('book')->where('is_active', true)
+        $formats = BookFormat::with('book')->withCount('chapters')->where('is_active', true)
             ->whereIn('book_id', array_unique(array_column($wanted, 'book_id')))
             ->get()->keyBy(fn ($f) => $f->book_id.':'.$f->type);
         $owned = $customer->entitlements()->get(['book_id', 'format'])->map(fn ($e) => $e->book_id.':'.$e->format)->all();
@@ -412,6 +412,9 @@ class OrderService
             }
             if ($w['format'] !== 'print' && in_array($key, $owned, true)) {
                 continue; // already in the library
+            }
+            if (! $f->isReady()) {
+                throw new ApiException('نسخه '.($w['format'] === 'audio' ? 'صوتی' : 'الکترونیک').' «'.$f->book->title.'» به‌زودی آماده می‌شود و هنوز قابل خرید نیست.');
             }
             if ($w['format'] === 'print' && $f->stock !== null && $f->stock < $w['qty']) {
                 throw new ApiException($f->stock > 0

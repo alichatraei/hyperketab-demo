@@ -128,4 +128,19 @@ class WalletOrderTest extends ApiTestCase
         $this->assertSame(0, $book->formats()->first()->stock);
         $this->assertFalse(Order::where('number', '!=', $number)->first()->stock_short);
     }
+
+    public function test_an_edition_without_its_file_is_upcoming_and_cannot_be_ordered(): void
+    {
+        $this->signIn($this->customer());
+        $book = $this->book(['print' => 100000, 'ebook' => 50000, 'audio' => 70000, 'summary' => 20000], ready: false);
+
+        $this->getJson('/api/v1/catalog')->assertOk()->assertJsonPath('data.0.formats.*.key', ['print'])
+            ->assertJsonPath('data.0.upcoming.*.key', ['ebook', 'audio', 'summary']);
+        foreach (['ebook', 'audio'] as $format) {
+            $this->postJson('/api/v1/orders', ['items' => [['book_id' => $book->id, 'format' => $format]], 'pay' => 'wallet'])
+                ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'به‌زودی آماده می‌شود'));
+        }
+        $this->postJson('/api/v1/orders', ['items' => [['book_id' => $book->id, 'format' => 'summary']], 'pay' => 'wallet'])->assertStatus(422);
+        $this->assertSame(0, Order::count());
+    }
 }

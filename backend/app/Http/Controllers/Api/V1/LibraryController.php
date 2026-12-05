@@ -20,7 +20,7 @@ class LibraryController extends Controller
     {
         $customer = $request->user();
         $progress = ReadingProgress::where('customer_id', $customer->id)->get()->keyBy(fn ($p) => $p->book_id.':'.$p->format);
-        $items = $customer->entitlements()->with(['book.category', 'book.formats'])->latest('id')->get()
+        $items = $customer->entitlements()->with(['book.category', 'book.formats' => fn ($f) => $f->withCount('chapters')])->latest('id')->get()
             ->each(fn ($e) => $e->setRelation('progressRow', $progress->get($e->book_id.':'.$e->format)));
 
         return LibraryItemResource::collection($items);

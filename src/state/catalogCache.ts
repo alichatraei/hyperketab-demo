@@ -12,7 +12,7 @@ const file = () => new File(Paths.document, `${KEY}.json`);
 
 export async function readCatalogCache(): Promise<string | null> {
   if (!NATIVE) return AsyncStorage.getItem(KEY);
-  AsyncStorage.removeItem(KEY).catch(() => {}); // where 1.0.1 builds kept it: frees AsyncStorage's 6 MB
+  AsyncStorage.removeItem(KEY).catch(() => {}); // where 1.0.0 kept it: frees AsyncStorage's 6 MB
   const f = file();
   return f.exists ? f.text() : null;
 }

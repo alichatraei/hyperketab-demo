@@ -29,6 +29,11 @@ bash scripts/build-android-release.sh --aab    # AAB برای گوگل‌پلی
 خروجی به سرور واقعی وصل است؛ برای نسخه نمایشی بدون سرور: `EXPO_PUBLIC_API_BASE= bash scripts/build-android-release.sh`.
 اسکریپت رمز کلید را (بدون نمایش) می‌پرسد، `expo prebuild` و Gradle را اجرا می‌کند، خروجی را در `release/hyperketab-<version>-<versionCode>.apk` می‌گذارد و امضا را نشان می‌دهد.
 
+**لینک دانلود مستقیم:** فایل را در DirectAdmin → File Manager در پوشه `domains/api.hyperketab.com/hkapi/public/downloads/`
+آپلود کنید (دکمه «Upload Files» فرم آپلود در سمت راست صفحه است)؛ نشانی آن می‌شود
+`https://api.hyperketab.com/downloads/hyperketab-<version>-<versionCode>.apk` — مثلاً نسخه فعلی:
+https://api.hyperketab.com/downloads/hyperketab-1.0.2-3.apk
+
 **کلید امضا (خیلی مهم):**
 - کلید اختصاصی: `~/hyperketab-keys/hyperketab-release.jks` (alias: `hyperketab`، RSA 4096، اعتبار ۱۰٬۰۰۰ روز).
 - مسیر و alias در `keystore.properties` (در git نیست). رمز هیچ‌جا ذخیره نمی‌شود؛ هنگام ساخت پرسیده می‌شود یا از متغیر `HK_KEYSTORE_PASSWORD` خوانده می‌شود.

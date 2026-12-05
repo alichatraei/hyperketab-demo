@@ -14,7 +14,7 @@ class AudioTest extends ApiTestCase
     /** An audiobook with 3 chapter files, a chapter still without a file and (optionally) a free sample. */
     private function audiobook(bool $sample = true): Book
     {
-        $book = $this->book(['audio' => [48000, null, ['sample_sec' => 120]]]);
+        $book = $this->book(['audio' => [48000, null, ['sample_sec' => 120]]], ready: false);
         $format = $book->formats->first();
         $disk = Storage::disk('local');
         foreach ([3 => 'سوم', 1 => 'اول', 2 => 'دوم'] as $n => $name) {
@@ -136,7 +136,7 @@ class AudioTest extends ApiTestCase
         $this->playlist($this->audiobook(sample: false))->assertNotFound()->assertExactJson(['message' => 'این کتاب نمونه صوتی ندارد.']);
         $this->playlist($this->book(['ebook' => 30000]))->assertNotFound()->assertExactJson(['message' => 'این کتاب نسخه صوتی ندارد.']);
 
-        $empty = $this->book(['audio' => 40000]);
+        $empty = $this->book(['audio' => 40000], ready: false); // owned (e.g. bought before), chapters not uploaded
         $this->own($empty, $customer);
         $this->playlist($empty)->assertNotFound()->assertExactJson(['message' => 'فایل‌های صوتی این کتاب هنوز آماده نیست.']);
 

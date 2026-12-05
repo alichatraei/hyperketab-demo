@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fa, faDate, isDark, PHYS_RIGHT, price } from '../theme';
-import { byId, FORMAT_LABEL, FormatKey, reviewsFor, similarTo } from '../data/books';
+import { byId, FORMAT_LABEL, FormatKey, reviewsFor, similarTo, UPCOMING_LABEL } from '../data/books';
 import { BookCard, Button, Chip, Cover, fmtColor, fmtIcon, HRow, Icon, IconButton, Input, PriceTag, s, Section, Sheet, Stars, T, useToast } from '../components/ui';
 import { coverScheme } from '../components/BookCover';
 import { useStore } from '../state/store';
@@ -24,7 +24,7 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { add, inCart, owns, isFav, toggleFav, myReviews, addReview, loggedIn, user } = useStore();
-  const [fmt, setFmt] = useState<FormatKey>(book.formats[0].key);
+  const [fmt, setFmt] = useState<FormatKey>(() => book.formats.find((f) => f.key === route.params.fmt)?.key ?? book.formats[0].key);
   const [more, setMore] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [stars, setStars] = useState(5);
@@ -178,6 +178,23 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
               );
             })}
           </View>
+          {book.upcoming?.map((u) => (
+            // priced on the website, not sellable here yet (file not uploaded, or a summary)
+            <View key={u.key} accessibilityLabel={`نسخه ${UPCOMING_LABEL[u.key]}، به‌زودی، ${price(u.price)} تومان`}
+              style={[s.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }]}>
+              <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>
+                <Icon name={u.key === 'summary' ? 'list' : fmtIcon(u.key)} size={22} color={colors.muted} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T w="bold" size={15} color={colors.text2}>{UPCOMING_LABEL[u.key]}</T>
+                <T size={12.5} color={colors.muted} numberOfLines={1}>به‌زودی در اپلیکیشن</T>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: colors.soft }}><T w="bold" size={11} color={colors.text2}>به‌زودی</T></View>
+                <T size={12.5} color={colors.muted}>{price(u.price)}</T>
+              </View>
+            </View>
+          ))}
           <View style={[s.row, { gap: 6, paddingHorizontal: 4 }]}>
             <Icon name={owned ? 'check' : fmt === 'print' ? 'truck' : 'zap'} size={15} color={colors.text2} />
             <T size={12.5} color={colors.text2} style={{ flex: 1 }}>{owned ? 'این نسخه در کتابخانه شماست.' : INFO[fmt]}</T>

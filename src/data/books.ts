@@ -8,6 +8,11 @@ export type Format = {
   meta: string;
 };
 
+/** A digital edition the website prices (BookFix) that the app can't sell yet — its file isn't uploaded, or it is a
+ *  summary. Shown on the book page as «به‌زودی»; never in prices, filters or the cart. */
+export type UpcomingKey = 'ebook' | 'audio' | 'summary';
+export type Upcoming = { key: UpcomingKey; price: number };
+
 export type Chapter = { n: number; title: string; sec: number };
 
 export type Book = {
@@ -27,6 +32,9 @@ export type Book = {
   tags: string[];
   description: string;
   formats: Format[];
+  upcoming?: Upcoming[];
+  /** the website's WooCommerce product id (its «ادامه و خرید در اپلیکیشن» links open the book by it) */
+  wcId?: string;
   audioMinutes?: number;
   audioDuration?: string;
   chapters?: Chapter[];
@@ -207,6 +215,7 @@ export const formatOf = (book: Book, k: FormatKey) => book.formats.find((f) => f
 export const catalogFormats = (): FormatKey[] => (['ebook', 'audio', 'print'] as FormatKey[]).filter((k) => BOOKS.some((b) => hasFormat(b, k)));
 
 export const FORMAT_LABEL: Record<FormatKey, string> = { ebook: 'الکترونیک', audio: 'صوتی', print: 'چاپی' };
+export const UPCOMING_LABEL: Record<UpcomingKey, string> = { ebook: FORMAT_LABEL.ebook, audio: FORMAT_LABEL.audio, summary: 'خلاصه کتاب' };
 
 export const CATEGORIES: { key: string; name: string }[] = [
   { key: 'novel', name: 'رمان' },

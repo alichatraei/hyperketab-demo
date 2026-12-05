@@ -75,7 +75,8 @@ abstract class ApiTestCase extends TestCase
      *
      * @param  array<string, int|array>  $formats  type => price, or type => [price, old_price?, extra attributes…]
      */
-    protected function book(array $formats = ['ebook' => 30000], array $attrs = []): Book
+    /** $ready: ebooks get a (placeholder) file and audiobooks a chapter, so they can be bought; false = only what the spec says */
+    protected function book(array $formats = ['ebook' => 30000], array $attrs = [], bool $ready = true): Book
     {
         static $n = 0;
         $n++;
@@ -86,7 +87,11 @@ abstract class ApiTestCase extends TestCase
         ]);
         foreach ($formats as $type => $spec) {
             $spec = is_array($spec) ? $spec : [$spec];
-            BookFormat::create(['book_id' => $book->id, 'type' => $type, 'price' => $spec[0], 'old_price' => $spec[1] ?? null, 'meta' => $type] + ($spec[2] ?? []));
+            $format = BookFormat::create(($spec[2] ?? []) + ['book_id' => $book->id, 'type' => $type, 'price' => $spec[0], 'old_price' => $spec[1] ?? null, 'meta' => $type]
+                + ($ready && $type === 'ebook' ? ['file_path' => "books/test-{$book->id}.enc.json"] : []));
+            if ($ready && $type === 'audio') {
+                $format->chapters()->create(['sort' => 1, 'title' => 'فصل یکم', 'duration_sec' => 600, 'file_path' => "audio/test-{$book->id}/1.mp3"]);
+            }
         }
 
         return $book->fresh('formats');

@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\BookResource;
 use App\Http\Resources\CategoryResource;
 use App\Models\Book;
+use App\Models\BookFormat;
 use App\Models\Category;
 use App\Support\Digits;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\DB;
 
 class CatalogController extends Controller
 {
@@ -33,10 +33,11 @@ class CatalogController extends Controller
             'discount' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:60'],
         ]);
-        $minPrice = DB::table('book_formats')->selectRaw('MIN(price)')->whereColumn('book_formats.book_id', 'books.id')->where('is_active', true);
+        // prices, filters and listing count editions that can be bought now (not «به‌زودی» ones)
+        $minPrice = BookFormat::query()->ready()->where('is_active', true)->whereColumn('book_formats.book_id', 'books.id')->selectRaw('MIN(price)');
 
-        $q = Book::published()->with(['category', 'formats'])
-            ->whereHas('formats', fn ($f) => $f->where('is_active', true))
+        $q = Book::published()->with(['category', 'formats' => fn ($f) => $f->withCount('chapters')])
+            ->whereHas('formats', fn ($f) => $f->where('is_active', true)->ready())
             ->select('books.*')->selectSub($minPrice, 'min_price');
 
         if ($term = trim(Digits::latin($data['q'] ?? ''))) {
@@ -50,10 +51,10 @@ class CatalogController extends Controller
                 ->when(ctype_digit($cat), fn ($c) => $c->orWhere('id', (int) $cat)));
         }
         if ($fmt = $data['fmt'] ?? null) {
-            $q->whereHas('formats', fn ($f) => $f->where('type', $fmt)->where('is_active', true));
+            $q->whereHas('formats', fn ($f) => $f->where('type', $fmt)->where('is_active', true)->ready());
         }
         if ($request->boolean('discount')) {
-            $q->whereHas('formats', fn ($f) => $f->where('is_active', true)->whereNotNull('old_price')->whereColumn('old_price', '>', 'price'));
+            $q->whereHas('formats', fn ($f) => $f->where('is_active', true)->ready()->whereNotNull('old_price')->whereColumn('old_price', '>', 'price'));
         }
         match ($data['sort'] ?? 'popular') {
             'newest' => $q->orderByDesc('created_at'),
@@ -71,10 +72,10 @@ class CatalogController extends Controller
     public function show(int $id): BookResource
     {
         $book = Book::published()->with(['category', 'formats.chapters'])->findOrFail($id);
-        $similar = Book::published()->with(['category', 'formats'])
+        $similar = Book::published()->with(['category', 'formats' => fn ($f) => $f->withCount('chapters')])
             ->where('id', '!=', $book->id)
             ->when($book->category_id, fn ($q) => $q->where('category_id', $book->category_id))
-            ->whereHas('formats', fn ($f) => $f->where('is_active', true))
+            ->whereHas('formats', fn ($f) => $f->where('is_active', true)->ready())
             ->orderByDesc('sales')->limit(8)->get();
         $book->setRelation('similar', $similar);
 

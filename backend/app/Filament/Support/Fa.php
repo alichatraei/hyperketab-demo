@@ -15,9 +15,10 @@ final class Fa
 {
     public const TIMEZONE = 'Asia/Tehran';
 
-    public const FORMATS = ['ebook' => 'الکترونیکی', 'audio' => 'صوتی', 'print' => 'چاپی'];
+    /** summary: BookFix «خلاصه کتاب», priced from the website and listed in the app as «به‌زودی» (not sold yet) */
+    public const FORMATS = ['ebook' => 'الکترونیکی', 'audio' => 'صوتی', 'print' => 'چاپی', 'summary' => 'خلاصه کتاب'];
 
-    public const FORMAT_COLORS = ['ebook' => 'info', 'audio' => 'warning', 'print' => 'success'];
+    public const FORMAT_COLORS = ['ebook' => 'info', 'audio' => 'warning', 'print' => 'success', 'summary' => 'gray'];
 
     public static function digits(string|int|float|null $value): string
     {

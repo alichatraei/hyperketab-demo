@@ -38,6 +38,7 @@ class BookFormatsTable
                         'ebook' => BookFormatForm::ebookStatus($record).($record->sample_path ? ' · با نمونه' : ''),
                         'audio' => Fa::digits($record->chapters_count).' فصل'.($record->duration_sec ? ' · '.Fa::duration($record->duration_sec) : '').($record->sample_path ? ' · با نمونه' : ''),
                         'print' => $record->stock === null ? 'موجودی نامحدود' : 'موجودی: '.Fa::number($record->stock),
+                        'summary' => 'در اپ «به‌زودی» نمایش داده می‌شود',
                         default => '—',
                     })
                     ->color(fn (BookFormat $record): ?string => $record->type === 'ebook' && ! $record->file_path ? 'warning' : null),

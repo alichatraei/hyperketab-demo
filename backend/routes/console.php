@@ -11,6 +11,10 @@ Artisan::command('inspire', function () {
 // counts when the website database refused the write
 \Illuminate\Support\Facades\Schedule::command('hk:push-woo-orders')->everyTenMinutes()->withoutOverlapping();
 
+// the website's products (new ones, prices, stock, BookFix editions, products that left the shop); the website's
+// mu-plugin (wordpress/hyperketab-app.php) also reports each change at once through POST /api/v1/hooks/products
+\Illuminate\Support\Facades\Schedule::command('hk:import-woo')->everyTenMinutes()->withoutOverlapping();
+
 // Zibal payments whose callback never arrived or failed half-way: verify again and fulfil once
 \Illuminate\Support\Facades\Schedule::command('hk:reconcile-payments')->everyTenMinutes()->withoutOverlapping();
 

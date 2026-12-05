@@ -27,7 +27,7 @@ class CatalogTest extends ApiTestCase
 
     public function test_book_page_has_chapters_and_similar_books_but_no_secrets(): void
     {
-        $book = $this->book(['ebook' => 30000, 'audio' => [48000, null, ['duration_sec' => 7200]]]);
+        $book = $this->book(['ebook' => 30000, 'audio' => [48000, null, ['duration_sec' => 7200]]], ready: false);
         $book->formats->firstWhere('type', 'ebook')->forceFill(['file_path' => 'books/secret.enc.json', 'file_key' => 'SECRETKEY', 'sample_key' => 'SAMPLEKEY'])->save();
         $audio = $book->formats->firstWhere('type', 'audio');
         AudioChapter::create(['book_format_id' => $audio->id, 'sort' => 1, 'title' => 'فصل یکم', 'duration_sec' => 3000, 'file_path' => 'audio/1.mp3']);

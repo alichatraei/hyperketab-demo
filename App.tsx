@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DefaultTheme, DarkTheme, InitialState, LinkingOptions } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer, DefaultTheme, DarkTheme, InitialState, LinkingOptions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import InstallGate from './src/components/InstallGate';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import { isStandalone } from './src/web/install';
 import { StoreProvider, useStore } from './src/state/store';
+import { BOOKS } from './src/data/books';
 import type { RootStack, Tabs } from './src/navigation';
 import HomeScreen from './src/screens/HomeScreen';
 import CategoriesScreen from './src/screens/CategoriesScreen';
@@ -154,9 +155,48 @@ function webPayReturn(): InitialState | undefined {
 // Kept outside React so a theme switch (which remounts the navigator) restores the same screen.
 let lastNavState: InitialState | undefined = webPayReturn();
 
+// Web: the website's BookFix «ادامه و خرید در اپلیکیشن» opens …/?wc=<product id>&edition=audio|pdf|summary
+// (backend/wordpress/hyperketab-app.php). Kept for a day, so a link opened in the browser before installing the
+// app still opens the book in the installed app (Android shares the storage; iOS doesn't).
+const BOOK_LINK = 'hk-open-book';
+type BookLink = { wc: string; fmt?: 'ebook' | 'audio'; at: number };
+function webBookLink(): BookLink | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const wc = q.get('wc');
+    if (wc && /^\d+$/.test(wc)) {
+      const edition = q.get('edition');
+      const link: BookLink = { wc, fmt: edition === 'audio' ? 'audio' : edition === 'pdf' ? 'ebook' : undefined, at: Date.now() };
+      window.localStorage.setItem(BOOK_LINK, JSON.stringify(link));
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    const saved = JSON.parse(window.localStorage.getItem(BOOK_LINK) ?? 'null') as BookLink | null;
+    if (saved?.wc && Date.now() - saved.at < 864e5) return saved;
+    window.localStorage.removeItem(BOOK_LINK);
+  } catch {}
+  return null;
+}
+let bookLink = webBookLink();
+const navRef = createNavigationContainerRef<RootStack>();
+
+/** Opens the linked book once it is in the catalogue. `fresh`: the server's catalogue has arrived — a cached copy
+ *  may be older than the link's book (or than wcId), so only then is a link to an unknown book dropped. */
+function openBookLink(fresh: boolean) {
+  if (!bookLink || !navRef.isReady()) return;
+  const link = bookLink;
+  const book = BOOKS.find((b) => b.wcId === link.wc);
+  if (!book && !fresh) return;
+  bookLink = null;
+  try { window.localStorage.removeItem(BOOK_LINK); } catch {}
+  if (book) navRef.navigate('Book', { id: book.id, fmt: book.formats.some((f) => f.key === link.fmt) ? link.fmt : undefined });
+}
+
 function Root() {
-  const { hydrated, settings } = useStore();
+  const { hydrated, settings, catalogRev } = useStore();
   const progress = useRouteProgress();
+  const [navReady, setNavReady] = React.useState(0);
+  React.useEffect(() => { if (navReady) openBookLink(catalogRev > 0); }, [navReady, catalogRev]);
   // Swap the palette synchronously before this render; the key below remounts the tree so every
   // screen re-reads `colors`, while initialState keeps the user exactly where they were.
   if (isDark !== settings.dark) applyScheme(settings.dark);
@@ -165,7 +205,8 @@ function Root() {
   const theme = { ...base, colors: { ...base.colors, background: colors.bg, card: colors.card, text: colors.ink, border: colors.border, primary: colors.red } };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <NavigationContainer key={settings.dark ? 'dark' : 'light'} theme={theme} direction="rtl" linking={Platform.OS === 'web' ? undefined : linking}
+      <NavigationContainer key={settings.dark ? 'dark' : 'light'} ref={navRef} onReady={() => setNavReady((n) => n + 1)}
+        theme={theme} direction="rtl" linking={Platform.OS === 'web' ? undefined : linking}
         initialState={lastNavState}
         onStateChange={(s) => {
           const k = focusedKey(s as never);

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Book;
+use App\Models\BookFormat;
 use App\Support\Digits;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -30,7 +31,11 @@ class BookResource extends JsonResource
 
     public function toArray(Request $request): array
     {
-        $formats = $this->formats->where('is_active', true)->sortBy(fn ($f) => array_search($f->type, ['ebook', 'audio', 'print'], true))->values();
+        $active = $this->formats->where('is_active', true)->sortBy(fn ($f) => array_search($f->type, ['ebook', 'audio', 'print', 'summary'], true));
+        // `formats` = editions that can be bought now; digital editions priced on the website without their file yet
+        // go to `upcoming` («به‌زودی»), which older app versions ignore
+        [$formats, $upcoming] = $active->partition(fn ($f) => in_array($f->type, BookFormat::SELLABLE, true) && $f->isReady());
+        $formats = $formats->values();
         $audio = $formats->firstWhere('type', 'audio');
         $ebook = $formats->firstWhere('type', 'ebook');
         $audioSec = $audio ? ($audio->duration_sec ?: ($audio->relationLoaded('chapters') ? $audio->chapters->sum('duration_sec') : 0)) : 0;
@@ -62,6 +67,8 @@ class BookResource extends JsonResource
                 'meta' => (string) $f->meta,
                 'inStock' => $f->type === 'print' ? ($f->stock === null || $f->stock > 0) : null,
             ], fn ($v) => $v !== null))->all(),
+            'upcoming' => $upcoming->map(fn ($f) => ['key' => $f->type, 'price' => (int) $f->price])->values()->all(),
+            'wcId' => $this->wc_product_id ? (string) $this->wc_product_id : null,
             'hasSample' => (bool) ($ebook?->sample_path),
             'audioMinutes' => $audioMinutes,
             'audioDuration' => $audioMinutes ? self::duration($audioMinutes) : null,
