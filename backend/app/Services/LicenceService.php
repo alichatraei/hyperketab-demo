@@ -15,16 +15,18 @@ use RuntimeException;
 
 /**
  * Reading licences for the secure reader (public/reader/reader.js in the app).
- * Owners get the book's content key; anyone may get the separate free-sample key — never the full key.
+ * The native app: owners get the book's content key; anyone may get the separate free-sample key — never the full key.
+ * The web app gets no key at all (mode 'pages'): it fetches the book page by page, each page stamped with the
+ * reader's account (ReaderPages, GET /pages/{book}/{page}).
  * Full licences (and audiobook chapters, see AudioService) register the device: at most
  * hyperketab.reader.max_devices active devices per customer, and a revoked device stays refused until
  * the customer signs in on it again.
  */
 class LicenceService
 {
-    public function __construct(private readonly ReaderCrypto $crypto) {}
+    public function __construct(private readonly ReaderCrypto $crypto, private readonly ReaderPages $pages) {}
 
-    public function issue(Customer $customer, Book $book, ?string $deviceId, ?string $deviceName = null, ?string $platform = null, bool $sample = false): array
+    public function issue(Customer $customer, Book $book, ?string $deviceId, ?string $deviceName = null, ?string $platform = null, bool $sample = false, bool $web = false): array
     {
         $entitlement = Entitlement::where('customer_id', $customer->id)->where('book_id', $book->id)->where('format', 'ebook')->first();
         // an edition taken off sale (is_active = false) stays readable for the customers who bought it
@@ -39,7 +41,11 @@ class LicenceService
         }
 
         try {
-            $key = $sample ? $this->crypto->sampleKey($format) : $this->crypto->key($format);
+            $content = $web
+                ? ['mode' => 'pages', 'pageCount' => $this->pages->set($format, $sample)['count']]
+                : ['mode' => 'file', 'key' => $sample ? $this->crypto->sampleKey($format) : $this->crypto->key($format)];
+        } catch (ApiException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             throw new ApiException($e->getMessage(), 404);
         }
@@ -54,18 +60,18 @@ class LicenceService
             'bookId' => (string) $book->id,
             'title' => $book->title,
             'userId' => 'HK-'.$customer->wp_user_id,
-            'phone' => Phone::mask($customer->phone) ?? $this->maskEmail($customer->email),
+            // the web pages carry the whole number (stamped by the server); the native reader shows it masked
+            'phone' => $web ? $this->fullContact($customer) : (Phone::mask($customer->phone) ?? $this->maskEmail($customer->email)),
             'orderId' => $entitlement?->order_id ? DB::table('orders')->where('id', $entitlement->order_id)->value('number') : null,
             'device' => $device?->name ?: ($deviceName ?: ($platform ?: 'دستگاه')),
             'devicesUsed' => Device::where('customer_id', $customer->id)->active()->count(),
             'devicesMax' => $max,
             'expiresAt' => now()->utc()->addDays($days)->format('Y-m-d\TH:i:s\Z'),
             'offlineDays' => $days,
-            'allowTextMode' => (bool) $format->allow_text_mode,
+            'allowTextMode' => ! $web && $format->allow_text_mode,
             'allowCopy' => false,
             'allowPrint' => false,
-            'key' => $key,
-        ];
+        ] + $content;
     }
 
     /**
@@ -133,6 +139,13 @@ class LicenceService
         $issued = $customer->currentAccessToken()?->created_at ?? null;
 
         return $issued instanceof DateTimeInterface && $issued < $time;
+    }
+
+    private function fullContact(Customer $customer): string
+    {
+        $phone = Phone::normalize($customer->phone);
+
+        return $phone ? Digits::persian($phone) : (string) $customer->email;
     }
 
     private function maskEmail(?string $email): string

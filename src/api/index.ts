@@ -263,7 +263,10 @@ export const api = {
   async orders(): Promise<ServerOrder[]> { return unwrap(await http<any>('GET', '/orders')); },
   async devices(): Promise<{ id: string; name: string; at: number; current?: boolean }[]> { return unwrap(await http<any>('GET', '/devices')); },
   async removeDevice(id: string): Promise<void> { await http('DELETE', `/devices/${id}`); },
-  /** POST /license/{book} — the reader's licence (full key for owners, sample key otherwise) */
+  /**
+   * POST /license/{book} — the reader's licence. The native app gets the full key (owners) or the sample key; the web
+   * app gets no key, only `mode: 'pages'` and `pageCount` (see bookPage).
+   */
   async licence(bookId: string, sample = false): Promise<Record<string, unknown>> { return http('POST', `/license/${bookId}`, { sample }); },
   /**
    * GET /audio/{book} — the audiobook as signed, short-lived chapter URLs (owners), or only the free
@@ -286,6 +289,28 @@ export const api = {
     const text = await res.text();
     if (!res.ok) { let m = ''; try { m = JSON.parse(text).message; } catch {} throw new ApiError(m || 'دریافت فایل کتاب ممکن نشد.', res.status); }
     return text;
+  },
+
+  /**
+   * GET /pages/{book}/{n} — one page (1-based) as a PDF of its own, stamped with the reader's account (web reader;
+   * the web app never gets the whole file or its key)
+   */
+  async bookPage(bookId: string, page: number, sample = false): Promise<ArrayBuffer> {
+    const res = await fetch(`${API.base}/pages/${bookId}/${Math.floor(page)}${sample ? '?sample=1' : ''}`, {
+      headers: {
+        Accept: 'application/pdf, application/json',
+        'X-Device-Id': await getDeviceId(),
+        'X-Device-Name': encodeURIComponent(deviceName()),
+        'X-Platform': platformName(),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    }).catch(() => { throw new ApiError('اتصال به اینترنت برقرار نیست. دوباره تلاش کنید.'); });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (token && (res.status === 401 || (res.status === 403 && (data as any)?.code === 'device_revoked'))) onUnauthorized?.();
+      throw new ApiError((data as any)?.message || (res.status === 429 ? 'صفحه‌ها خیلی سریع ورق خوردند؛ چند ثانیه صبر کنید.' : 'دریافت صفحه ممکن نشد.'), res.status);
+    }
+    return res.arrayBuffer();
   },
 
   /** POST /support/tickets */

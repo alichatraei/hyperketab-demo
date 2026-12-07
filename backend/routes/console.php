@@ -15,6 +15,9 @@ Artisan::command('inspire', function () {
 // mu-plugin (wordpress/hyperketab-app.php) also reports each change at once through POST /api/v1/hooks/products
 \Illuminate\Support\Facades\Schedule::command('hk:import-woo')->everyTenMinutes()->withoutOverlapping();
 
+// the web reader's one-page PDFs for ebooks uploaded or replaced since (App\Services\ReaderPages)
+\Illuminate\Support\Facades\Schedule::command('hk:prepare-pages')->everyTenMinutes()->withoutOverlapping();
+
 // Zibal payments whose callback never arrived or failed half-way: verify again and fulfil once
 \Illuminate\Support\Facades\Schedule::command('hk:reconcile-payments')->everyTenMinutes()->withoutOverlapping();
 

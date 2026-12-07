@@ -31,12 +31,12 @@ class CustomerAccounts
 
     /**
      * A new bearer token. With a device id the token is named after it, so removing the device in
-     * «دستگاه‌های فعال» also signs that device out.
+     * «دستگاه‌های فعال» also signs that device out. Tokens for the web app carry the ability 'web' only.
      *
      * Remembers a fingerprint of the website password (see RevokeOnPasswordChange). When it differs from the one
      * remembered at the previous sign-in, the password was changed since: the older tokens are deleted first.
      */
-    public function token(Customer $customer, ?string $deviceId = null, ?string $deviceName = null, ?string $platform = null): string
+    public function token(Customer $customer, ?string $deviceId = null, ?string $deviceName = null, ?string $platform = null, bool $web = false): string
     {
         $fingerprint = $this->users->passwordFingerprint((int) $customer->wp_user_id);
         if ($fingerprint !== null && $customer->wp_pass_fingerprint !== null && ! hash_equals($customer->wp_pass_fingerprint, $fingerprint)) {
@@ -48,7 +48,8 @@ class CustomerAccounts
             $this->touchDevice($customer, $deviceId, $deviceName, $platform);
         }
 
-        return $customer->createToken($deviceId ? 'device:'.$deviceId : 'app')->plainTextToken;
+        // a web app token can never fetch a book's key or whole file, whatever headers it is sent with
+        return $customer->createToken($deviceId ? 'device:'.$deviceId : 'app', $web ? ['web'] : ['*'])->plainTextToken;
     }
 
     /** Records a device at login if there is room; the reading licence enforces the limit strictly. */

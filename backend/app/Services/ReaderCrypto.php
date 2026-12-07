@@ -16,6 +16,9 @@ use RuntimeException;
  */
 class ReaderCrypto
 {
+    /** new content: the web reader's pages are built again (ReaderPages, hk:prepare-pages) */
+    private const PAGES_STALE = ['pages_status' => 'pending', 'pages_error' => null, 'pages_attempts' => 0];
+
     public function encryptUpload(BookFormat $format, UploadedFile $file): void
     {
         $this->encryptBytes($format, (string) file_get_contents($file->getRealPath()), strtolower($file->getClientOriginalExtension() ?: 'pdf'));
@@ -30,7 +33,7 @@ class ReaderCrypto
     public function encryptSampleBytes(BookFormat $format, string $plain): void
     {
         [$path, $key] = $this->writeEnvelope($format, $plain, 'books/'.$format->book_id.'.sample.enc.json');
-        $format->forceFill(['sample_path' => $path, 'sample_key' => Crypt::encryptString(base64_encode($key))])->save();
+        $format->forceFill(['sample_path' => $path, 'sample_key' => Crypt::encryptString(base64_encode($key))] + self::PAGES_STALE)->save();
     }
 
     /** base64 key of the sample file. */
@@ -74,7 +77,7 @@ class ReaderCrypto
             'file_iv' => null,
             'file_size' => strlen($plain),
             'file_kind' => $kind === 'epub' ? 'epub' : 'pdf',
-        ])->save();
+        ] + self::PAGES_STALE)->save();
     }
 
     /** base64 content key — only for LicenceService. */
@@ -87,14 +90,29 @@ class ReaderCrypto
         return Crypt::decryptString($format->file_key);
     }
 
-    /** Decrypt back (tests / admin preview only). */
+    /** The plain book back (web reader pages, tests). */
     public function decrypt(BookFormat $format): string
     {
-        $env = json_decode(Storage::disk(config('hyperketab.reader.disk'))->get($format->file_path), true);
+        return $this->open($format->file_path, $this->key($format));
+    }
+
+    /** The plain free sample back (web reader pages, tests). */
+    public function decryptSample(BookFormat $format): string
+    {
+        return $this->open($format->sample_path, $this->sampleKey($format));
+    }
+
+    private function open(?string $path, string $key): string
+    {
+        $json = $path ? Storage::disk(config('hyperketab.reader.disk'))->get($path) : null;
+        $env = $json ? json_decode($json, true) : null;
+        if (! is_array($env) || ! isset($env['data'], $env['iv'], $env['aad'])) {
+            throw new RuntimeException('فایل رمزنگاری‌شده پیدا نشد.');
+        }
         $raw = base64_decode($env['data']);
         $tag = substr($raw, -16);
         $cipher = substr($raw, 0, -16);
-        $plain = openssl_decrypt($cipher, 'aes-256-gcm', base64_decode($this->key($format)), OPENSSL_RAW_DATA, base64_decode($env['iv']), $tag, $env['aad']);
+        $plain = openssl_decrypt($cipher, 'aes-256-gcm', base64_decode($key), OPENSSL_RAW_DATA, base64_decode($env['iv']), $tag, $env['aad']);
         if ($plain === false) {
             throw new RuntimeException('رمزگشایی ممکن نشد.');
         }

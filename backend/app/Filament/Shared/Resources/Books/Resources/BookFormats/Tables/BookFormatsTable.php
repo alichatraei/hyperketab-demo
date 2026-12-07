@@ -35,7 +35,8 @@ class BookFormatsTable
                 TextColumn::make('content')
                     ->label('محتوا')
                     ->state(fn (BookFormat $record): string => match ($record->type) {
-                        'ebook' => BookFormatForm::ebookStatus($record).($record->sample_path ? ' · با نمونه' : ''),
+                        'ebook' => BookFormatForm::ebookStatus($record).($record->sample_path ? ' · با نمونه' : '')
+                            .($record->file_path ? ' · وب: '.BookFormatForm::webStatus($record) : ''),
                         'audio' => Fa::digits($record->chapters_count).' فصل'.($record->duration_sec ? ' · '.Fa::duration($record->duration_sec) : '').($record->sample_path ? ' · با نمونه' : ''),
                         'print' => $record->stock === null ? 'موجودی نامحدود' : 'موجودی: '.Fa::number($record->stock),
                         'summary' => 'در اپ «به‌زودی» نمایش داده می‌شود',

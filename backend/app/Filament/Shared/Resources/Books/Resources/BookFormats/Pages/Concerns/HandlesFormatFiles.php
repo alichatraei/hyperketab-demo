@@ -2,9 +2,11 @@
 
 namespace App\Filament\Shared\Resources\Books\Resources\BookFormats\Pages\Concerns;
 
+use App\Filament\Shared\Resources\Books\Resources\BookFormats\Schemas\BookFormatForm;
 use App\Models\BookFormat;
 use App\Services\AudioService;
 use App\Services\ReaderCrypto;
+use App\Services\ReaderPages;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Arr;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -16,6 +18,8 @@ use Throwable;
  * envelope to the private disk) and the temporary plain file is deleted — also when encryption fails.
  * The audio edition's free sample is copied as is to audio/{book_id}/sample.<ext> on the private disk
  * (book_formats.sample_path; sample_key stays null — it is streamed through signed URLs, not encrypted).
+ * A new ebook PDF or sample is then split into the web reader's pages (ReaderPages) — here for files up to
+ * ReaderPages::SYNC_MAX_BYTES, otherwise by hk:prepare-pages from cron within minutes.
  */
 trait HandlesFormatFiles
 {
@@ -61,6 +65,35 @@ trait HandlesFormatFiles
         }
     }
 
+    /** The web reader's pages, right away when the file is small enough for this request. */
+    protected function buildWebPages(BookFormat $format): void
+    {
+        $format->refresh();
+        if ($format->file_kind !== 'pdf' || ! $format->file_path) {
+            return;
+        }
+        if ((int) $format->file_size > ReaderPages::SYNC_MAX_BYTES) {
+            Notification::make()->info()->title('نسخه وب تا چند دقیقه دیگر ساخته می‌شود')->send();
+
+            return;
+        }
+        try {
+            app(ReaderPages::class)->prepare($format);
+            Notification::make()
+                ->success()
+                ->title('نسخه وب آماده شد')
+                ->body(BookFormatForm::webStatus($format->refresh()))
+                ->send();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->warning()
+                ->title('نسخه وب ساخته نشد')
+                ->body($e->getMessage().' — اپ اندروید فایل را بدون مشکل باز می‌کند.')
+                ->persistent()
+                ->send();
+        }
+    }
+
     protected function encryptFormatFiles(BookFormat $format): void
     {
         if ($this->pendingFiles === []) {
@@ -83,6 +116,9 @@ trait HandlesFormatFiles
                 ->success()
                 ->title($audio ? 'نمونه صوتی ذخیره شد' : 'فایل رمزنگاری و ذخیره شد')
                 ->send();
+            if (! $audio && (isset($this->pendingFiles['ebook']) || isset($this->pendingFiles['sample']))) {
+                $this->buildWebPages($format);
+            }
         } catch (Throwable $e) {
             report($e);
             Notification::make()

@@ -58,6 +58,7 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
 
         Route::post('license/{book}', [ReaderController::class, 'licence'])->whereNumber('book')->middleware('throttle:licence')->name('license');
         Route::get('files/{book}', [ReaderController::class, 'file'])->whereNumber('book')->name('files');
+        Route::get('pages/{book}/{page}', [ReaderController::class, 'page'])->whereNumber(['book', 'page'])->middleware('throttle:reader-pages')->name('pages');
         Route::get('audio/{book}', [AudioController::class, 'show'])->whereNumber('book')->middleware('throttle:licence')->name('audio');
         Route::get('devices', [ReaderController::class, 'devices'])->name('devices');
         Route::delete('devices/{id}', [ReaderController::class, 'removeDevice'])->whereNumber('id')->name('devices.destroy');

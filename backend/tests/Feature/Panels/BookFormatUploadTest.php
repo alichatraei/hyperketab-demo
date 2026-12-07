@@ -4,6 +4,7 @@ namespace Tests\Feature\Panels;
 
 use App\Filament\Shared\Resources\Books\Resources\BookFormats\Pages\CreateBookFormat;
 use App\Filament\Shared\Resources\Books\Resources\BookFormats\Pages\EditBookFormat;
+use App\Filament\Shared\Resources\Books\Resources\BookFormats\Schemas\BookFormatForm;
 use App\Models\Book;
 use App\Models\BookFormat;
 use App\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PdfFixture;
 use Tests\TestCase;
 
 /** Ebook uploads from the content panel: only the encrypted envelope is kept, the plain temp file is deleted. */
@@ -92,6 +94,34 @@ class BookFormatUploadTest extends TestCase
             ->assertSee('فایل رمزنگاری شد');
 
         $this->assertStringContainsString('second edition', app(ReaderCrypto::class)->decrypt($format->fresh()));
+    }
+
+    public function test_a_pdf_upload_builds_the_web_readers_pages(): void
+    {
+        $format = BookFormat::create(['book_id' => $this->book->id, 'type' => 'ebook', 'price' => 50000]);
+
+        Livewire::test(EditBookFormat::class, ['record' => $format->getRouteKey(), 'parentRecord' => $this->book])
+            ->fillForm([
+                'ebook_upload' => UploadedFile::fake()->createWithContent('book.pdf', PdfFixture::classic(3)),
+                'sample_upload' => UploadedFile::fake()->createWithContent('sample.pdf', PdfFixture::classic(1)),
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified('نسخه وب آماده شد');
+
+        $format->refresh();
+        $this->assertSame('ready', $format->pages_status);
+        $this->assertSame([3, 1], [$format->pages['full']['count'], $format->pages['sample']['count']]);
+        $this->assertSame('آماده · ۳ صفحه · نمونه ۱ صفحه', BookFormatForm::webStatus($format));
+        $this->assertCount(4, Storage::disk('local')->allFiles('pages'));
+
+        // a file the toolkit cannot read: the app still gets it, the admin is told the web edition is missing
+        Livewire::test(EditBookFormat::class, ['record' => $format->getRouteKey(), 'parentRecord' => $this->book])
+            ->fillForm(['ebook_upload' => $this->pdf('broken.pdf', 'not really a pdf')])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified('نسخه وب ساخته نشد');
+        $this->assertSame('failed', $format->fresh()->pages_status);
     }
 
     public function test_audio_sample_is_stored_privately_and_replaced(): void

@@ -1,5 +1,7 @@
 // Hyper Ketab secure reader — one module for the PWA (iframe) and the native app (WebView).
-// Flow: licence → non-extractable AES-GCM key → encrypted book → decrypt in memory → pdf.js → canvas + burned-in watermark.
+// Native app: licence → non-extractable AES-GCM key → encrypted book → decrypt in memory → pdf.js → canvas + burned-in watermark.
+// Web app (licence mode 'pages'): no key and no file — the server sends one page at a time, a vector PDF of its own with the
+// reader's account stamped into it, and the pages are shown as a book that turns right-to-left (see «web: page by page»).
 import * as pdfjs from './pdf.min.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.js', import.meta.url).href;
@@ -39,7 +41,7 @@ function post(msg) {
 }
 const hasHost = () => window.parent !== window || !!window.ReactNativeWebView;
 
-/* replies from the host app: {type:'hk-licence'|'hk-file', payload | error} */
+/* replies from the host app: {type:'hk-licence'|'hk-file'|'hk-page-<n>', payload | error} */
 const hostWaiters = {};
 function onHostMessage(e) {
   if (window.parent !== window) {
@@ -57,11 +59,12 @@ if (FROM_HOST) {
   window.addEventListener('message', onHostMessage);
   document.addEventListener('message', onHostMessage); // Android WebView delivers host messages on document
 }
-function askHost(what) {
+function askHost(what, page) {
+  const key = 'hk-' + (page ? `page-${page}` : what);
   return new Promise((res, rej) => {
-    const t = setTimeout(() => { delete hostWaiters['hk-' + what]; rej(new Error('پاسخی از اپ دریافت نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.')); }, 90000);
-    hostWaiters['hk-' + what] = { res: (v) => { clearTimeout(t); res(v); }, rej: (e) => { clearTimeout(t); rej(e); } };
-    post({ type: 'hk-reader-need', what, sample: SAMPLE });
+    const t = setTimeout(() => { delete hostWaiters[key]; rej(new Error('پاسخی از اپ دریافت نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.')); }, 90000);
+    hostWaiters[key] = { res: (v) => { clearTimeout(t); res(v); }, rej: (e) => { clearTimeout(t); rej(e); } };
+    post({ type: 'hk-reader-need', what, sample: SAMPLE, ...(page ? { page } : {}) });
   });
 }
 const getLicence = () => (FROM_HOST ? askHost('licence') : getJson(`../license/${BOOK}.json`, 'مجوز مطالعه'));
@@ -125,6 +128,7 @@ async function open() {
   state.lic = lic;
   $('book-title').textContent = lic.title;
   document.title = `${lic.title} · کتاب‌خوان امن هایپر کتاب`;
+  if (lic.mode === 'pages') return openPaged(lic);
 
   // 2) key: imported as NON-extractable → JavaScript can use it but can never read its bytes back
   const cached = SAMPLE ? null : await cacheGet(BOOK); // samples are never stored for offline use
@@ -184,7 +188,7 @@ async function buildPages() {
     el.innerHTML = '<canvas aria-hidden="true"></canvas><div class="hl-layer"></div><div class="sel-layer"></div>';
     wrap.appendChild(el);
     state.pages.push({ n: i, el, rendered: 0, vp1: null, text: null, task: null });
-    bindSelection(el, i);
+    bindSelection(el);
   }
   if (SAMPLE) wrap.appendChild(sampleEnd());
   layoutPages(base);
@@ -207,6 +211,7 @@ function buy() {
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.se-buy')) buy(); });
 
 function goTo(n, smooth) {
+  if (state.paged) { showPage(n); return; }
   const p = state.pages[n - 1];
   if (!p) return;
   // scroll our own viewport only (scrollIntoView would also scroll the host page around the iframe)
@@ -235,7 +240,7 @@ function observe() {
 
 /* current page = the page under a line 35% down the viewport (works for pages taller than the screen too) */
 function updateCurrent() {
-  if (!state.pages.length) return;
+  if (!state.pages.length || state.paged) return;
   const vp = $('viewport');
   const probe = vp.scrollTop + vp.clientHeight * 0.35;
   let n = 1;
@@ -310,6 +315,7 @@ async function extractLines(page, vp) {
   const items = [];
   for (const it of tc.items) {
     if (!it.str || !it.str.trim()) continue;
+    if (state.paged && STAMP_TEXT.test(it.str)) continue; // the server's stamp is not part of the book's text
     const [, , c, d, e, f] = it.transform;
     const hgt = Math.hypot(c, d);
     items.push({ s: it.str.normalize('NFKC'), x: e, y: vp.height - f, w: it.width, h: hgt });
@@ -347,7 +353,7 @@ function drawHl(p) {
   }
 }
 
-function bindSelection(el, n) {
+function bindSelection(el) {
   let start = null, box = null;
   const norm = (e) => { const r = el.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, cy: e.clientY }; };
   el.addEventListener('pointerdown', (e) => {
@@ -366,6 +372,7 @@ function bindSelection(el, n) {
   el.addEventListener('pointerup', (e) => {
     if (!start) return;
     const c = norm(e), a = start; start = null;
+    const n = +el.dataset.page; // web book view: the same element shows other pages as the book turns
     const p = state.pages[n - 1];
     el.querySelector('.sel-layer').innerHTML = '';
     if (!p.text || !p.vp1) return;
@@ -440,9 +447,10 @@ const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt
 /* ---------------- tools ---------------- */
 const ZOOMS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 function zoom(dir) {
-  if (!state.pdf) return;
+  if (!state.pdf && !state.paged) return;
   const i = Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(state.zoom) + dir));
   if (ZOOMS[i] === state.zoom) return;
+  if (state.paged) { state.zoom = ZOOMS[i]; relayoutBook(); return; }
   const vp = $('viewport'), ratio = vp.scrollTop / Math.max(1, vp.scrollHeight);
   state.zoom = ZOOMS[i];
   state.pdf.getPage(1).then((pg) => { layoutPages(pg.getViewport({ scale: 1 })); vp.scrollTop = ratio * vp.scrollHeight; observe(); });
@@ -538,6 +546,7 @@ window.addEventListener('afterprint', () => shield(false));
 function renderSec() {
   const L = state.lic || {}, S = state.sec;
   const kb = (n) => fa(((n || 0) / 1024).toFixed(1).replace('.', '٫')) + ' KB';
+  if (state.paged) { renderSecPaged(L, S, kb); return; }
   const items = [
     ['فایل کتاب رمزنگاری‌شده تحویل می‌شود', `AES-256-GCM · ${kb(S.cipherBytes)} · شناسه کتاب به‌عنوان AAD به رمز گره خورده`],
     ['کلید فقط با مجوز معتبر داده می‌شود', `کاربر ${L.userId} · ${L.device} · دستگاه ${fa(L.devicesUsed)} از ${fa(L.devicesMax)} · اعتبار تا ${L.expiresAt ? new Date(L.expiresAt).toLocaleDateString('fa-IR') : '—'}`],
@@ -573,6 +582,312 @@ $('try-open').onclick = async () => {
     out.textContent = 'نتیجه: pdf.js نمی‌تواند فایل را باز کند — «' + (e && e.name ? e.name : 'InvalidPDF') + '». بدون کلید، این فایل فقط داده تصادفی است.';
   }
 };
+
+/* ---------------- web: page by page, as a book ---------------- */
+// The web app never gets a key or the book's file. The host fetches one page at a time from the server
+// (GET /pages/{book}/{n}): a vector PDF of its own, stamped with the reader's account id and phone across the page
+// and the order along its foot. The pages are shown as a book that turns right-to-left — two pages side by side on
+// wide screens (the first page alone, like a cover), one on phones — by swipe, tap on the page edges, the arrow
+// buttons or the keyboard. Nothing is kept for offline reading.
+const STAMP_TEXT = /HK-\d|hyperketab\.com|Personal copy|Free sample|^\s*09\d{9}\s*$/;
+const STD_FONTS = new URL('./standard_fonts/', import.meta.url).href; // the stamp uses Helvetica (not embedded)
+const DOCS_MAX = 12, CANVAS_MAX = 8;
+const book = { spread: false, idx: -1, shown: [], w: 0, h: 0, ref: null, busy: false, pending: null, docs: new Map(), canv: new Map(), slots: [], worker: null };
+
+async function openPaged(lic) {
+  state.paged = true;
+  state.count = Math.max(1, lic.pageCount | 0);
+  state.pages = Array.from({ length: state.count }, (_, i) => ({ n: i + 1, el: null, rendered: 0, vp1: null, text: null, task: null }));
+  state.sec = { fetched: 0, bytes: 0 };
+  book.worker = new pdfjs.PDFWorker();
+  document.body.classList.add('paged');
+  $('t-text').hidden = true; // the text is not sent as text: only the stamped pages
+  $('pill').lastChild.textContent = 'نسخه محافظت‌شده · هر صفحه با شماره شما';
+  $('loading-text').textContent = 'دریافت صفحه‌ها…';
+  await document.fonts.load('700 14px HK').catch(() => {});
+
+  const start = Math.min(START_PAGE, state.count);
+  const first = await (await pageDoc(start)).getPage(1);
+  book.ref = first.getViewport({ scale: 1 });
+  $('loading').remove();
+  buildBook();
+  layoutBook();
+  await show(spreadOf(start), 0, true);
+  document.body.classList.add('ready');
+  post({ type: 'hk-reader-ready', pages: state.count });
+  renderSec();
+  setTimeout(() => { $('pill').style.opacity = 0; }, 3500);
+}
+
+/* the book's spreads: 0 = [1], k = [2k, 2k+1] with two pages side by side; k = [k+1] with one */
+const spreadOf = (n) => (book.spread ? Math.floor(n / 2) : n - 1);
+const pagesOf = (i) => (!book.spread ? [i + 1] : i === 0 ? [1] : [2 * i, 2 * i + 1].filter((n) => n <= state.count));
+const lastSpread = () => spreadOf(state.count);
+
+/* One page as a pdf.js document, from the host; the most recent ones are kept in memory only. */
+function pageDoc(n) {
+  let p = book.docs.get(n);
+  if (p) { book.docs.delete(n); book.docs.set(n, p); return p; }
+  p = (async () => {
+    const got = await askHost('page', n);
+    const data = typeof got === 'string' ? b64ToBytes(got) : new Uint8Array(got); // ArrayBuffer from the PWA; base64 over a text bridge
+    if (data.byteLength < 8) throw new Error('صفحه از سرور دریافت نشد.');
+    state.sec.fetched++; state.sec.bytes += data.byteLength;
+    return pdfjs.getDocument({
+      data, worker: book.worker, isEvalSupported: false, disableAutoFetch: true, disableFontFace: true,
+      useSystemFonts: false, standardFontDataUrl: STD_FONTS,
+    }).promise;
+  })();
+  p.catch(() => book.docs.get(n) === p && book.docs.delete(n)); // a failed page is asked for again next time
+  book.docs.set(n, p);
+  for (const [k, old] of book.docs) {
+    if (book.docs.size <= DOCS_MAX) break;
+    if (k === n || book.shown.includes(k)) continue;
+    book.docs.delete(k);
+    old.then((d) => d.destroy()).catch(() => {});
+  }
+  return p;
+}
+
+/* Page n drawn for the current size (cached while the size stays the same). */
+async function pageCanvas(n) {
+  const key = `${book.w}x${book.h}@${state.zoom}`;
+  const hit = book.canv.get(n);
+  if (hit && hit.key === key) { book.canv.delete(n); book.canv.set(n, hit); return hit.canvas; }
+  const page = await (await pageDoc(n)).getPage(1);
+  const vp1 = page.getViewport({ scale: 1 });
+  const k = Math.min(book.w / vp1.width, book.h / vp1.height) * state.zoom; // another page size: fitted into the same box
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const vp = page.getViewport({ scale: k * dpr });
+  const c = document.createElement('canvas');
+  c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  c.style.width = vp1.width * k + 'px'; c.style.height = vp1.height * k + 'px';
+  c.setAttribute('aria-hidden', 'true');
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const p = state.pages[n - 1];
+  p.vp1 = vp1;
+  if (!p.text) p.text = await extractLines(page, vp1).catch(() => []);
+  book.canv.set(n, { key, canvas: c });
+  for (const m of book.canv.keys()) {
+    if (book.canv.size <= CANVAS_MAX) break;
+    if (!book.shown.includes(m)) book.canv.delete(m);
+  }
+  return c;
+}
+
+function buildBook() {
+  const wrap = $('pages');
+  wrap.innerHTML = '';
+  wrap.classList.add('book');
+  book.slots = ['r', 'l'].map((side) => {
+    const el = document.createElement('div');
+    el.className = 'page ' + side;
+    el.hidden = true;
+    el.innerHTML = '<canvas aria-hidden="true"></canvas><div class="hl-layer"></div><div class="sel-layer"></div>';
+    wrap.appendChild(el); // RTL row: the first slot is on the right
+    bindSelection(el);
+    return el;
+  });
+  const nav = (cls, label, path, fn) => {
+    const b = document.createElement('button');
+    b.className = 'nav ' + cls; b.type = 'button'; b.setAttribute('aria-label', label);
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+    b.onclick = fn;
+    $('app').appendChild(b);
+    return b;
+  };
+  book.next = nav('next', 'صفحه بعد', 'M15 6l-6 6 6 6', () => turn(1));
+  book.prev = nav('prev', 'صفحه قبل', 'M9 6l6 6-6 6', () => turn(-1));
+  if (SAMPLE) { const se = sampleEnd(); se.classList.add('float'); $('app').appendChild(se); }
+  bindBookGestures();
+}
+
+/* Page size for the viewport: two pages side by side when the screen is wide. */
+function layoutBook() {
+  const vp = $('viewport');
+  const W = Math.max(120, vp.clientWidth - 28), H = Math.max(160, vp.clientHeight - 28);
+  book.spread = state.count > 2 && vp.clientWidth >= 760 && vp.clientWidth > vp.clientHeight * 1.1;
+  const k = Math.min((book.spread ? W / 2 : W) / book.ref.width, H / book.ref.height);
+  book.w = Math.floor(book.ref.width * k); book.h = Math.floor(book.ref.height * k);
+  $('pages').classList.toggle('spread', book.spread);
+  $('pages').style.touchAction = state.zoom > 1 ? 'pan-x pan-y pinch-zoom' : 'pan-y pinch-zoom';
+  $('z-label').textContent = fa(Math.round(state.zoom * 100)) + '٪';
+}
+function relayoutBook() {
+  if (!book.ref) return;
+  layoutBook();
+  const at = book.shown[0] || state.current || 1;
+  book.idx = -1; book.shown = [];
+  show(spreadOf(at), 0, true);
+}
+let resizeT = 0;
+window.addEventListener('resize', () => { if (state.paged) { clearTimeout(resizeT); resizeT = setTimeout(relayoutBook, 180); } });
+
+function showPage(n) { show(spreadOf(Math.max(1, Math.min(state.count, n))), 0); }
+function turn(dir) {
+  const target = (book.pending ? book.pending.i : book.idx) + dir;
+  if (target > lastSpread()) { if (SAMPLE) { document.querySelector('.sample-end')?.classList.add('end'); toast('پایان نمونه رایگان'); } else toast('آخرین صفحه کتاب'); return; }
+  if (target < 0) { toast('اولین صفحه کتاب'); return; }
+  show(target, dir);
+}
+
+/* Shows spread i; dir ±1 turns the page (right-to-left book), 0 just puts it there. */
+async function show(i, dir, instant) {
+  i = Math.max(0, Math.min(lastSpread(), i));
+  if (book.busy) { book.pending = { i, dir }; return; }
+  if (i === book.idx && !instant) return;
+  book.busy = true;
+  const wrap = $('pages');
+  const slow = setTimeout(() => wrap.classList.add('fetching'), 250);
+  try {
+    const to = pagesOf(i);
+    const canv = await Promise.all(to.map(pageCanvas));
+    clearTimeout(slow); wrap.classList.remove('fetching');
+    if (instant || !book.shown.length || matchMedia('(prefers-reduced-motion: reduce)').matches) put(to, canv);
+    else await animate(dir || (i > book.idx ? 1 : -1), to, canv);
+    book.idx = i; book.shown = to;
+    setCurrent(to[0]);
+    $('page-label').textContent = 'صفحه ' + to.map(fa).join('–') + ` از ${fa(state.count)}` + (SAMPLE ? ' · نمونه رایگان' : '');
+    $('prog').style.width = (to[to.length - 1] / state.count) * 100 + '%';
+    const se = document.querySelector('.sample-end');
+    if (se) se.classList.toggle('end', i >= lastSpread());
+    book.next.disabled = i >= lastSpread() && !SAMPLE; book.prev.disabled = i <= 0;
+    prefetch(i);
+  } catch (e) {
+    console.warn(e);
+    toast(e && e.message ? e.message : 'دریافت صفحه ممکن نشد');
+    if (!book.shown.length) throw e;
+  } finally {
+    clearTimeout(slow); wrap.classList.remove('fetching');
+    book.busy = false;
+    if (book.pending) { const q = book.pending; book.pending = null; show(q.i, q.dir); }
+  }
+}
+
+/* the next spread drawn ahead, the previous one fetched: turning stays instant */
+function prefetch(i) {
+  clearTimeout(prefetch.t);
+  prefetch.t = setTimeout(() => {
+    if (i + 1 <= lastSpread()) pagesOf(i + 1).forEach((n) => pageCanvas(n).catch(() => {}));
+    if (i - 1 >= 0) pagesOf(i - 1).forEach((n) => pageDoc(n).catch(() => {}));
+  }, 120);
+}
+
+function put(pages, canv) {
+  const [R, L] = book.slots;
+  place(R, pages[0], canv[0]);
+  if (pages.length > 1) place(L, pages[1], canv[1]); else { L.hidden = true; L.dataset.page = ''; }
+  $('pages').classList.toggle('two', pages.length > 1);
+}
+function place(el, n, canvas) {
+  if (canvas.parentNode && canvas.parentNode !== el) canvas = snap(canvas); // still on screen elsewhere
+  const old = el.querySelector('canvas');
+  if (!old) el.prepend(canvas); else if (old !== canvas) el.replaceChild(canvas, old);
+  el.style.width = canvas.style.width; el.style.height = canvas.style.height;
+  for (const p of state.pages) if (p.el === el) p.el = null;
+  el.dataset.page = n; el.hidden = false;
+  state.pages[n - 1].el = el;
+  drawHl(state.pages[n - 1]);
+}
+function snap(canvas) {
+  const c = document.createElement('canvas');
+  c.width = canvas.width; c.height = canvas.height;
+  c.style.width = canvas.style.width; c.style.height = canvas.style.height;
+  c.setAttribute('aria-hidden', 'true');
+  c.getContext('2d').drawImage(canvas, 0, 0);
+  return c;
+}
+
+/* The turning leaf: next = the left page swings over the spine to the right, previous = the right page to the left.
+   With one page on screen the page itself turns away and the new one is already under it. */
+async function animate(dir, to, canv) {
+  const [R, L] = book.slots;
+  if (book.spread && book.shown.length === 2 && to.length === 2) {
+    const from = dir > 0 ? L : R;
+    const leaf = makeLeaf(from, snap(from.querySelector('canvas')), snap(dir > 0 ? canv[0] : canv[1]), dir > 0 ? 'right' : 'left');
+    if (dir > 0) place(L, to[1], canv[1]); else place(R, to[0], canv[0]);
+    await spin(leaf, 0, dir > 0 ? 180 : -180);
+    if (dir > 0) place(R, to[0], canv[0]); else place(L, to[1], canv[1]);
+    leaf.remove();
+    return;
+  }
+  const from = dir > 0 && book.shown.length === 2 ? L : R;
+  const leaf = makeLeaf(from, snap(from.querySelector('canvas')), null, dir > 0 ? 'right' : 'left');
+  put(to, canv);
+  await spin(leaf, 0, dir > 0 ? 180 : -180);
+  leaf.remove();
+}
+function makeLeaf(el, front, back, hinge) {
+  const leaf = document.createElement('div');
+  leaf.className = 'leaf';
+  Object.assign(leaf.style, { left: el.offsetLeft + 'px', top: el.offsetTop + 'px', width: el.offsetWidth + 'px', height: el.offsetHeight + 'px', transformOrigin: hinge + ' center' });
+  for (const [cls, c] of [['front', front], ['back', back]]) {
+    if (!c) continue;
+    const face = document.createElement('div');
+    face.className = 'face ' + cls;
+    face.append(c, Object.assign(document.createElement('i'), { className: 'shade' }));
+    leaf.appendChild(face);
+  }
+  $('pages').appendChild(leaf);
+  return leaf;
+}
+function spin(leaf, a, b) {
+  const t = { duration: 560, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' };
+  const shades = leaf.querySelectorAll('.shade');
+  shades[0]?.animate([{ opacity: 0 }, { opacity: 0.35 }], t);
+  shades[1]?.animate([{ opacity: 0.35 }, { opacity: 0 }], t);
+  return leaf.animate([{ transform: `rotateY(${a}deg)` }, { transform: `rotateY(${b}deg)` }], t).finished.catch(() => {});
+}
+
+/* swipe (finger to the right = next page, as in a Persian book), tap near an edge, keyboard */
+function bindBookGestures() {
+  const vp = $('viewport');
+  let down = null;
+  vp.addEventListener('pointerdown', (e) => {
+    if (state.hlMode || e.button > 0 || (e.target.closest && e.target.closest('.hl, button'))) return;
+    down = { x: e.clientX, y: e.clientY, t: Date.now() };
+  });
+  vp.addEventListener('pointercancel', () => { down = null; });
+  vp.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const d = down; down = null;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (state.zoom === 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) { turn(dx > 0 ? 1 : -1); return; }
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - d.t < 500) {
+      const r = vp.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width;
+      if (fx < 0.28) turn(1); else if (fx > 0.72) turn(-1);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ([...document.querySelectorAll('.sheet')].some((s) => !s.hidden)) return;
+    const k = e.key;
+    if (k === 'ArrowLeft' || k === 'PageDown' || k === ' ') { e.preventDefault(); turn(1); }
+    else if (k === 'ArrowRight' || k === 'PageUp') { e.preventDefault(); turn(-1); }
+    else if (k === 'Home') show(0, -1);
+    else if (k === 'End') show(lastSpread(), 1);
+  });
+}
+
+function renderSecPaged(L, S, kb) {
+  const items = [
+    ['کتاب صفحه‌به‌صفحه از سرور می‌آید', `فایل کامل کتاب و کلید آن هیچ‌وقت به مرورگر داده نمی‌شود · ${fa(S.fetched || 0)} صفحه تا الان (${kb(S.bytes)})`],
+    ['شماره شما روی خود صفحه است', `سرور روی هر صفحه «${L.userId} · ${L.phone}» را مورب و شماره سفارش ${L.orderId || '—'} را پایین صفحه چاپ می‌کند؛ هر صفحه‌ای که ذخیره یا عکس گرفته شود، صاحب نسخه را نشان می‌دهد`],
+    ['فقط برای صاحب کتاب، روی دستگاه ثبت‌شده', `کاربر ${L.userId} · ${L.device} · دستگاه ${fa(L.devicesUsed)} از ${fa(L.devicesMax)}`],
+    ['چیزی در مرورگر ذخیره نمی‌شود', 'صفحه‌ها فقط در حافظه همین صفحه هستند؛ برای خواندن آفلاین، اپ اندروید هایپر کتاب را نصب کنید'],
+    ['صفحه‌ها روی canvas رسم می‌شوند', 'لایه متنی در صفحه نیست؛ انتخاب، کپی و جستجوی مرورگر روی متن کار نمی‌کند'],
+    ['میانبرهای کپی، چاپ و ذخیره بسته‌اند', `راست‌کلیک، Ctrl/⌘+C/S/P، کشیدن و چاپ · ${fa(state.blocked)} تلاش مسدود شد`],
+    ['پنهان شدن در پس‌زمینه', 'وقتی صفحه به پس‌زمینه می‌رود یا چاپ شروع می‌شود، محتوا با پرده پوشانده می‌شود'],
+    ['محافظت سیستم‌عامل', 'در مرورگر در دسترس نیست؛ در اپ اندروید اسکرین‌شات و ضبط صفحه سیاه می‌شود', 'off'],
+  ];
+  $('sec-list').innerHTML = items.map(([t, v, off]) => `<li class="${off ? 'off' : ''}"><span><b>${t}</b><span class="v">${escapeHtml(String(v))}</span></span></li>`).join('');
+  document.querySelector('#sec-panel .attack').hidden = true;
+  $('limits').innerHTML = [
+    'در مرورگر هیچ راهی برای جلوگیری کامل از اسکرین‌شات یا ذخیره وجود ندارد؛ کسی که مهارت فنی دارد می‌تواند صفحه‌ها را یکی‌یکی از ابزار توسعه‌دهنده ذخیره کند — ولی هر صفحه شماره خریدار را در خود دارد.',
+    'عکس گرفتن با یک گوشی دیگر را هیچ سیستمی نمی‌تواند متوقف کند.',
+    'برای جلوگیری از بیرون کشیدن کل کتاب، تعداد صفحه‌هایی که در هر دقیقه و ساعت دریافت می‌شود محدود است.',
+  ].map((x) => `<li>${x}</li>`).join('');
+}
 
 /* ---------------- hold to read (touch browsers / home-screen web app) ---------------- */
 // Browsers give web pages no way to block or detect screenshots (iOS Safari least of all). On touch devices

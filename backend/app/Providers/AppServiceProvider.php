@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // index-safe default string length on older MySQL/MariaDB row formats (utf8mb4 × 191 < 767 bytes)
+        // index-safe default string length on older MySQL/MariaDB row formats (utf8mb4 x 191 < 767 bytes)
         Schema::defaultStringLength(191);
 
         // production refuses sandbox/development settings unless HK_ALLOW_SANDBOX=true (see ProductionGuard)
@@ -55,6 +55,11 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(6)->by('otp-phone:'.(Phone::normalize((string) $r->input('phone')) ?? 'invalid')),
         ]);
         RateLimiter::for('licence', fn (Request $r) => Limit::perMinute(30)->by('lic:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
+        // web reader pages (one request per page): enough for fast page turning, not for pulling a whole library
+        RateLimiter::for('reader-pages', fn (Request $r) => [
+            Limit::perMinute(90)->by('pages:'.($r->user()?->getAuthIdentifier() ?? $r->ip())),
+            Limit::perHour(1500)->by('pages-h:'.($r->user()?->getAuthIdentifier() ?? $r->ip())),
+        ]);
         RateLimiter::for('review', fn (Request $r) => Limit::perMinute(5)->by('review:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
         RateLimiter::for('coupon', fn (Request $r) => Limit::perMinute(10)->by('coupon:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
         // signed audio streams: players send many Range requests (seek, buffering); keyed by the URL, not the IP (CGNAT)

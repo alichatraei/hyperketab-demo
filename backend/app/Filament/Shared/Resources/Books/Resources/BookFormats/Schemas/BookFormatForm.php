@@ -105,6 +105,12 @@ class BookFormatForm
                             ->badge()
                             ->color(fn (?BookFormat $record): string => $record?->file_path ? 'success' : 'warning')
                             ->icon(fn (?BookFormat $record) => $record?->file_path ? Heroicon::OutlinedLockClosed : Heroicon::OutlinedExclamationTriangle),
+                        TextEntry::make('web_status')
+                            ->label('نسخه وب (صفحه‌به‌صفحه، با شماره خریدار)')
+                            ->state(fn (?BookFormat $record): string => self::webStatus($record))
+                            ->badge()
+                            ->color(fn (?BookFormat $record): string => self::webStatusColor($record))
+                            ->visible(fn (?BookFormat $record): bool => (bool) $record?->file_path),
                         TextEntry::make('sample_status')
                             ->label('نمونه رایگان')
                             ->state(fn (?BookFormat $record): string => $record?->sample_path ? 'نمونه رمزنگاری شد' : 'بدون نمونه')
@@ -186,6 +192,33 @@ class BookFormatForm
         }
 
         return 'فایل رمزنگاری شد · '.Fa::megabytes($record->file_size).' · '.strtoupper((string) $record->file_kind);
+    }
+
+    /** The web reader's pages (ReaderPages). */
+    public static function webStatus(?BookFormat $record): string
+    {
+        if (! $record?->file_path) {
+            return '—';
+        }
+        $pages = $record->pages ?? [];
+        $count = fn (string $set): string => Fa::digits((string) ($pages[$set]['count'] ?? 0)).' صفحه';
+        $ready = isset($pages['full']) ? $count('full').(isset($pages['sample']) ? ' · نمونه '.$count('sample') : '') : null;
+
+        return match ($record->pages_status) {
+            'ready' => 'آماده · '.$ready,
+            'working' => 'در حال ساخت'.($ready ? ' (فعلاً نسخه قبلی: '.$ready.')' : ''),
+            'failed' => 'ساخته نشد: '.$record->pages_error,
+            default => $record->file_kind === 'epub' ? 'فقط PDF' : 'در صف ساخت'.($ready ? ' (فعلاً نسخه قبلی: '.$ready.')' : ''),
+        };
+    }
+
+    public static function webStatusColor(?BookFormat $record): string
+    {
+        return match ($record?->pages_status) {
+            'ready' => 'success',
+            'failed' => 'danger',
+            default => 'warning',
+        };
     }
 
     public static function audioSampleStatus(?BookFormat $record): string

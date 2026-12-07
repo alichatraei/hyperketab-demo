@@ -21,14 +21,25 @@ export type ReaderMessage =
   | { type: 'hk-reader-ready'; pages: number }
   | { type: 'hk-reader-progress'; page: number; pages: number }
   | { type: 'hk-reader-error'; message: string }
-  /** live mode: the reader asks the host for the licence or the encrypted file */
-  | { type: 'hk-reader-need'; what: 'licence' | 'file'; sample?: boolean };
+  /** live mode: the reader asks the host for the licence, the encrypted file (native app) or one page (web app) */
+  | { type: 'hk-reader-need'; what: 'licence' | 'file' | 'page'; page?: number; sample?: boolean };
 
-/** The host's reply to `hk-reader-need`. */
-export type ReaderReply = { type: 'hk-licence' | 'hk-file'; payload?: unknown; error?: string };
+/** The host's reply to `hk-reader-need`; a page comes back as `hk-page-<n>` with the PDF's bytes. */
+export type ReaderReply = { type: 'hk-licence' | 'hk-file' | `hk-page-${number}`; payload?: unknown; error?: string };
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
 /** Live mode: fetch what the reader asked for from the API (the user's token stays in the app). */
-export async function answerReaderNeed(bookId: string, sample: boolean, what: unknown): Promise<ReaderReply | null> {
+export async function answerReaderNeed(bookId: string, sample: boolean, what: unknown, page?: unknown): Promise<ReaderReply | null> {
+  if (what === 'page') {
+    if (!isCount(page)) return null;
+    const type = `hk-page-${page}` as const;
+    try {
+      return { type, payload: await api.bookPage(bookId, page, sample) };
+    } catch (e) {
+      return { type, error: e instanceof ApiError ? e.message : 'دریافت صفحه از سرور ممکن نشد.' };
+    }
+  }
   if (what !== 'licence' && what !== 'file') return null;
   const type = what === 'licence' ? 'hk-licence' : 'hk-file';
   try {
@@ -48,12 +59,10 @@ export function readerQuery(bookId: string, startPage?: number, sample?: boolean
   return q.join('&');
 }
 
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
-
 /** Routes one reader message to the host callbacks; anything malformed is ignored. */
 export function handleReaderMessage(
   d: unknown,
-  cb: Pick<ReaderHostProps, 'onClose' | 'onProgress' | 'onBuy' | 'onReady'> & { onNeed?: (what: unknown) => void },
+  cb: Pick<ReaderHostProps, 'onClose' | 'onProgress' | 'onBuy' | 'onReady'> & { onNeed?: (what: unknown, page?: unknown) => void },
 ) {
   if (!d || typeof d !== 'object') return;
   const m = d as ReaderMessage;
@@ -61,5 +70,5 @@ export function handleReaderMessage(
   else if (m.type === 'hk-reader-buy') cb.onBuy?.();
   else if (m.type === 'hk-reader-ready' || m.type === 'hk-reader-error') cb.onReady?.();
   else if (m.type === 'hk-reader-progress' && isCount(m.page) && isCount(m.pages)) cb.onProgress?.(Math.min(m.page, m.pages), m.pages);
-  else if (m.type === 'hk-reader-need' && !API.mock) cb.onNeed?.(m.what);
+  else if (m.type === 'hk-reader-need' && !API.mock) cb.onNeed?.(m.what, m.page);
 }

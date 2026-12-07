@@ -24,10 +24,13 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       handleReaderMessage(e.data, {
         ...cb.current,
-        // live: licence + encrypted file from the API, posted back to this iframe only
-        onNeed: (what) => {
-          answerReaderNeed(book.current.bookId, book.current.sample, what).then((r) => {
-            if (r) frame.current?.contentWindow?.postMessage(r, window.location.origin);
+        // live: the licence and the stamped pages from the API, posted back to this iframe only
+        onNeed: (what, page) => {
+          answerReaderNeed(book.current.bookId, book.current.sample, what, page).then((r) => {
+            if (!r) return;
+            // a page's bytes are handed over, not copied
+            const transfer = r.payload instanceof ArrayBuffer ? [r.payload] : [];
+            frame.current?.contentWindow?.postMessage(r, window.location.origin, transfer);
           });
         },
       });

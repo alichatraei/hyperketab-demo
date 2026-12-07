@@ -12,7 +12,7 @@ use Illuminate\Testing\TestResponse;
 
 class LicenceTest extends ApiTestCase
 {
-    private const READER_FIELDS = ['bookId', 'title', 'userId', 'phone', 'orderId', 'device', 'devicesUsed', 'devicesMax', 'expiresAt', 'offlineDays', 'allowTextMode', 'allowCopy', 'allowPrint', 'key'];
+    private const READER_FIELDS = ['bookId', 'title', 'userId', 'phone', 'orderId', 'device', 'devicesUsed', 'devicesMax', 'expiresAt', 'offlineDays', 'allowTextMode', 'allowCopy', 'allowPrint', 'mode', 'key'];
 
     private function ebook(): Book
     {
@@ -53,6 +53,7 @@ class LicenceTest extends ApiTestCase
             'allowTextMode' => true,
             'allowCopy' => false,
             'allowPrint' => false,
+            'mode' => 'file',
             'key' => app(ReaderCrypto::class)->key($book->formats->first()),
         ]);
         $this->assertEqualsWithDelta(now()->addDays(30)->getTimestamp(), strtotime($res->json('expiresAt')), 5);

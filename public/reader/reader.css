@@ -140,3 +140,24 @@ pre { margin: 0; font-size: 10.5px; line-height: 1.6; background: #1F1F24; color
 .hold.ready #veil { display: flex; }
 .hold.touching #veil { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .hold #pages, .hold #tm-body, #veil { transition: none; } }
+
+/* ---------- web: the book (page by page from the server, turning right-to-left) ---------- */
+#pages.book { position: relative; flex-direction: row; justify-content: center; align-items: center; gap: 0; padding: 14px; min-height: 100%; perspective: 2400px; }
+#pages.book .page { flex: none; }
+/* two pages side by side: they meet at the spine, with a soft fold on both inner edges */
+#pages.book.two .page::before { content: ""; position: absolute; top: 0; bottom: 0; width: 7%; pointer-events: none; z-index: 1; }
+#pages.book.two .page.r::before { left: 0; background: linear-gradient(to right, rgba(0,0,0,.13), transparent); }
+#pages.book.two .page.l::before { right: 0; background: linear-gradient(to left, rgba(0,0,0,.13), transparent); }
+#pages.book.fetching::after { content: ""; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 3px solid #D5D5DA; border-top-color: var(--red); animation: sp .8s linear infinite; z-index: 6; }
+.leaf { position: absolute; z-index: 5; transform-style: preserve-3d; pointer-events: none; will-change: transform; }
+.leaf .face { position: absolute; inset: 0; background: #fff; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
+.leaf .back { transform: rotateY(180deg); }
+.leaf canvas { display: block; width: 100% !important; height: 100% !important; }
+.leaf .shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(0,0,0,.35), rgba(0,0,0,.05)); opacity: 0; }
+.nav { display: none; }
+.paged .nav { display: flex; position: fixed; top: 50%; z-index: 4; width: 44px; height: 64px; margin-top: -32px; align-items: center; justify-content: center; border: 1px solid #E3E3E8; background: rgba(255,255,255,.92); border-radius: 12px; box-shadow: 0 4px 14px -6px rgba(0,0,0,.25); }
+.paged .nav.next { left: 10px; }
+.paged .nav.prev { right: 10px; }
+.paged .nav:disabled { opacity: .35; cursor: default; }
+@media (pointer: coarse) { .paged .nav { display: none; } }
+.sample-end.float { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 118px); left: 50%; transform: translateX(-50%); }

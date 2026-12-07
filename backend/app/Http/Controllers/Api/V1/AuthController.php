@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\ApiException;
+use App\Http\Controllers\Api\V1\Concerns\ReadsDeviceHeaders;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
@@ -15,6 +16,8 @@ use Illuminate\Http\Request;
 
 class AuthController extends Controller
 {
+    use ReadsDeviceHeaders;
+
     private const DEVICE = [
         'device_id' => ['nullable', 'string', 'max:100'],
         'device_name' => ['nullable', 'string', 'max:100'],
@@ -131,6 +134,7 @@ class AuthController extends Controller
             $request->input('device_id') ?? $this->header($request, 'X-Device-Id', 100),
             $request->input('device_name') ?? $this->header($request, 'X-Device-Name', 100),
             $request->input('platform') ?? $this->header($request, 'X-Platform', 20),
+            $this->isWeb($request) || strtolower((string) $request->input('platform')) === 'web',
         );
 
         return response()->json([
@@ -138,13 +142,5 @@ class AuthController extends Controller
             'user' => (new CustomerResource($customer))->resolve($request),
             'isNew' => $isNew,
         ], $status);
-    }
-
-    /** Device headers; the app URL-encodes them (encodeURIComponent) so Persian names survive. */
-    private function header(Request $request, string $name, int $max): ?string
-    {
-        $v = $request->header($name);
-
-        return $v === null || trim($v) === '' ? null : mb_substr(trim(rawurldecode($v)), 0, $max);
     }
 }
