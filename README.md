@@ -53,7 +53,7 @@ https://api.hyperketab.com/downloads/hyperketab-1.0.2-3.apk
 
 ## نسخه آیفون (وب‌اپ PWA) برای تست
 
-لینک: **https://alichatraei.github.io/hyperketab-demo/** (GitHub Pages؛ فقط خروجی build منتشر شده، نه سورس). به سرور واقعی وصل است.
+لینک: **https://app.hyperketab.com/** (زیردامنه روی همان هاست DirectAdmin، پوشه `domains/app.hyperketab.com/public_html`). به سرور واقعی وصل است. همان build روی GitHub Pages هم هست (https://alichatraei.github.io/hyperketab-demo/) و فایل‌های هاست از آنجا کپی می‌شوند؛ مراحل در `backend/DEPLOY.md`.
 
 - **فقط بعد از نصب اجرا می‌شود:** اگر لینک در تب مرورگر باز شود، به‌جای پلتفرم صفحه «نصب روی صفحه اصلی» با راهنمای مخصوص همان دستگاه نشان داده می‌شود (Safari آیفون، مرورگرهای دیگر iOS، مرورگر داخل تلگرام/اینستاگرام، کروم اندروید با دکمه نصب، دسکتاپ). کد: `src/components/InstallGate.tsx`. در حالت توسعه (`expo start`) این صفحه رد می‌شود.
 - صفحه کتاب‌خوان (`reader/index.html`) هم اگر مستقیم باز شود، کتاب و مجوز را بارگذاری نمی‌کند.

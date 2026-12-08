@@ -60,7 +60,7 @@ self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
     await self.registration.showNotification(title, {
       body, data, dir: 'rtl', lang: 'fa',
-      icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+      icon: 'app-icons/icon-192.png', badge: 'app-icons/badge-96.png',
       tag: data.cid ? `hk-c${data.cid}` : undefined,
     });
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

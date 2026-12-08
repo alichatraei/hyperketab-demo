@@ -201,9 +201,11 @@ cd /home/julaeico/hkapi && /usr/local/php82/bin/php artisan migrate --force >> s
 اسکریپت‌های خروجی اپ به‌طور پیش‌فرض به همین سرور وصل می‌شوند (`EXPO_PUBLIC_API_BASE=https://api.hyperketab.com/api/v1`):
 
 ```bash
-bash scripts/deploy-pages.sh            # وب‌اپ PWA روی GitHub Pages
+bash scripts/deploy-pages.sh            # وب‌اپ PWA: build و انتشار روی GitHub Pages (منبع کپی برای app.hyperketab.com)
 bash scripts/build-android-release.sh   # APK اندروید
 ```
+
+**وب‌اپ روی `app.hyperketab.com`:** زیردامنه `app` در DirectAdmin (Sub-Domains، پوشه `/domains/app.hyperketab.com/public_html`) ساخته شده و گواهی wildcard `*.hyperketab.com` آن را پوشش می‌دهد. بعد از `deploy-pages.sh` فایل‌هایی از `dist/` که عوض شده‌اند (معمولاً `index.html`، `sw.js`، `static/…` و `reader/…`) در همان پوشه جایگزین می‌شوند؛ هش هر فایل روی `https://app.hyperketab.com/…` باید با `dist/` یکی باشد. پوشه آیکون‌ها `app-icons/` است، چون LiteSpeed مسیر `/icons/` را برای آیکون‌های خودش نگه داشته است. در `.env` سرور `WEB_RETURN_URL=https://app.hyperketab.com/?pay=result` است و در پلاگین سایت `HYPERKETAB_APP_URL` همین آدرس است.
 
 برای بیلد native آیفون همان متغیر را هنگام ساخت از ترمینال بدهید:
 `EXPO_PUBLIC_API_BASE=https://api.hyperketab.com/api/v1 npx expo run:ios --configuration Release`.

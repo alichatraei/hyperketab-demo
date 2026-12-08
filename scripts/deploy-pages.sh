@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rebuilds the web app (PWA) and publishes it to GitHub Pages (connected to the live API by default):
 #   https://alichatraei.github.io/hyperketab-demo/
+# The live web app is https://app.hyperketab.com/ (DirectAdmin): copy the changed dist/ files there (backend/DEPLOY.md).
 # Only the built dist/ goes to that repo — never the source code.
 #
 #   bash scripts/deploy-pages.sh

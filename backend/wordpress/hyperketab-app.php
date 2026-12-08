@@ -18,7 +18,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 const HYPERKETAB_API_HOOK = 'https://api.hyperketab.com/api/v1/hooks/products';
-const HYPERKETAB_APP_URL  = 'https://alichatraei.github.io/hyperketab-demo/';
+const HYPERKETAB_APP_URL  = 'https://app.hyperketab.com/';
 
 final class HyperKetab_App {
     /** @var array<int, true> product ids changed in this request */
