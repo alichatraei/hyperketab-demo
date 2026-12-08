@@ -12,6 +12,7 @@ import { Icon, T, ToastProvider } from './src/components/ui';
 import { RouteProgressProvider, ScreenEnter, useBump, useRouteProgress } from './src/components/motion';
 import InstallGate from './src/components/InstallGate';
 import ErrorBoundary from './src/components/ErrorBoundary';
+import PushBridge from './src/push/PushBridge';
 import { isStandalone } from './src/web/install';
 import { StoreProvider, useStore } from './src/state/store';
 import { BOOKS } from './src/data/books';
@@ -192,6 +193,12 @@ function openBookLink(fresh: boolean) {
   if (book) navRef.navigate('Book', { id: book.id, fmt: book.formats.some((f) => f.key === link.fmt) ? link.fmt : undefined });
 }
 
+/** A tapped notification's target: Book {id}, Tabs › Categories {cat}, or the bell. */
+function openPushTarget(to: { screen: string; params?: any }) {
+  if (!navRef.isReady()) return;
+  (navRef as unknown as { navigate: (screen: string, params?: object) => void }).navigate(to.screen, to.params);
+}
+
 function Root() {
   const { hydrated, settings, catalogRev } = useStore();
   const progress = useRouteProgress();
@@ -250,6 +257,7 @@ function Root() {
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         </Stack.Navigator>
       </NavigationContainer>
+      <PushBridge ready={navReady > 0} open={openPushTarget} />
     </View>
   );
 }

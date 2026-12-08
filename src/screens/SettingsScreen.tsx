@@ -7,6 +7,8 @@ import { MAX_DEVICES, Settings, useStore } from '../state/store';
 import { API } from '../api';
 import type { ScreenProps } from '../navigation';
 import { VERSION } from '../version';
+import { disablePush } from '../push';
+import { PUSH_DENIED, turnOnPush } from '../push/PushBridge';
 
 const TERMS: [string, string][] = [
   ['مجوز استفاده', 'خرید کتاب الکترونیک یا صوتی، مجوز استفاده شخصی و غیرتجاری از آن را به شما می‌دهد. انتشار، فروش یا کپی فایل‌ها مجاز نیست.'],
@@ -30,8 +32,19 @@ const GROUPS: { title: string; rows: ToggleRow[] }[] = [
 ];
 
 export default function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
-  const { settings, setSetting, devices, resetDemo } = useStore();
+  const { settings, setSetting, devices, resetDemo, loggedIn } = useStore();
   const toast = useToast();
+  // notifications: turning on asks the phone/browser (straight from the tap); off stops the server's pushes here
+  const set = (k: keyof Settings, v: boolean) => {
+    if (k !== 'push' || API.mock) { setSetting(k, v); return; }
+    if (!v) { setSetting('push', false); if (loggedIn) disablePush(); return; }
+    turnOnPush((r) => {
+      if (r === 'denied') { toast(PUSH_DENIED); return; }
+      if (r === 'default') return; // dismissed
+      setSetting('push', true); // granted, or a device without push (the bell still shows the messages)
+      if (r === 'granted') toast('اعلان‌ها روشن شد', 'check');
+    });
+  };
   const [terms, setTerms] = useState(false);
   const [about, setAbout] = useState(false);
   const [askReset, setAskReset] = useState(false);
@@ -47,8 +60,8 @@ export default function SettingsScreen({ navigation }: ScreenProps<'Settings'>) 
               {g.rows.map((r, i) => {
                 const v = settings[r.k];
                 return (
-                  <ListRow key={r.k} first={i === 0} icon={r.icon} label={r.label} sub={r.sub} onPress={() => setSetting(r.k, !v)}
-                    right={<Toggle value={v} onChange={(nv) => setSetting(r.k, nv)} label={r.label} />} />
+                  <ListRow key={r.k} first={i === 0} icon={r.icon} label={r.label} sub={r.sub} onPress={() => set(r.k, !v)}
+                    right={<Toggle value={v} onChange={(nv) => set(r.k, nv)} label={r.label} />} />
                 );
               })}
             </Group>

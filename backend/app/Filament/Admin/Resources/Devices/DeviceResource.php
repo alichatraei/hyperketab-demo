@@ -9,6 +9,7 @@ use App\Filament\Support\Columns;
 use App\Filament\Support\Fa;
 use App\Filament\Support\Nav;
 use App\Models\Device;
+use App\Models\PushToken;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -71,7 +72,13 @@ class DeviceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('customer'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('customer')->select('devices.*')->addSelect([
+                // push token of the same device (one query, not one per row)
+                'push_provider' => PushToken::query()->select('provider')
+                    ->whereColumn('push_tokens.customer_id', 'devices.customer_id')
+                    ->whereColumn('push_tokens.device_id', 'devices.device_id')
+                    ->limit(1),
+            ]))
             ->defaultSort('last_seen_at', 'desc')
             ->columns([
                 TextColumn::make('customer.name')
@@ -92,6 +99,12 @@ class DeviceResource extends Resource
                     ->formatStateUsing(fn (?string $state): string => self::PLATFORMS[$state] ?? (string) $state)
                     ->placeholder('—'),
                 Columns::dateTime('last_seen_at', 'آخرین فعالیت'),
+                TextColumn::make('push_provider')
+                    ->label('اعلان')
+                    ->badge()
+                    ->state(fn (Device $record): string => $record->push_provider ? 'روشن' : 'خاموش')
+                    ->color(fn (Device $record): string => $record->push_provider ? 'success' : 'gray')
+                    ->tooltip(fn (Device $record): ?string => $record->push_provider ? (PushToken::PROVIDERS[$record->push_provider] ?? $record->push_provider) : 'اعلان‌های این دستگاه خاموش است یا اپ آن قدیمی است؛ پیام‌های گروهی فقط در صندوق اعلان‌های اپ دیده می‌شوند.'),
                 TextColumn::make('state')
                     ->label('وضعیت')
                     ->badge()

@@ -9,6 +9,8 @@ final class Nav
 
     public const SALES = 'فروش و مشتریان';
 
+    public const MESSAGES = 'اطلاع‌رسانی';
+
     public const SUPPORT = 'پشتیبانی';
 
     public const SHIPPING = 'تنظیمات ارسال';

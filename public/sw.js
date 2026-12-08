@@ -48,3 +48,41 @@ self.addEventListener('fetch', (e) => {
     }
   }));
 });
+
+// «پیام‌های گروهی» from the admin panel (backend: Services/Push/PushSender.php): {title, body, data: {cid, link, id, cat}}.
+// Every push is shown (browsers require it); open windows are told too, so the bell updates without a reload.
+self.addEventListener('push', (e) => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (err) { p = { body: e.data ? e.data.text() : '' }; }
+  const title = p.title || 'هایپر کتاب';
+  const body = p.body || '';
+  const data = p.data && typeof p.data === 'object' ? p.data : {};
+  e.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body, data, dir: 'rtl', lang: 'fa',
+      icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+      tag: data.cid ? `hk-c${data.cid}` : undefined,
+    });
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) w.postMessage({ type: 'hk-push', kind: 'received', title, body, data });
+  })());
+});
+
+// A tap: bring the app forward and let it open the book/category, or start it on …/?push=<campaign>&link=…
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  e.waitUntil((async () => {
+    const msg = { type: 'hk-push', kind: 'opened', title: e.notification.title, body: e.notification.body, data };
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins.find((w) => w.url.startsWith(self.registration.scope));
+    if (win) {
+      try { await win.focus(); } catch (err) {}
+      win.postMessage(msg);
+      return;
+    }
+    const q = new URLSearchParams({ push: data.cid ? String(data.cid) : '' });
+    for (const k of ['link', 'id', 'cat']) if (data[k]) q.set(k, String(data[k]));
+    await self.clients.openWindow(`${self.registration.scope}?${q}`);
+  })());
+});

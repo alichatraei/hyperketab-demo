@@ -6,15 +6,18 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CartController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\HooksController;
+use App\Http\Controllers\Api\V1\InboxController;
 use App\Http\Controllers\Api\V1\LibraryController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\PushController;
 use App\Http\Controllers\Api\V1\ReaderController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use App\Http\Controllers\Api\V1\ShippingController;
 use App\Http\Controllers\Api\V1\SupportController;
 use App\Http\Controllers\Api\V1\WalletController;
 use App\Http\Middleware\RevokeOnPasswordChange;
+use App\Http\Middleware\TouchLastActive;
 use Illuminate\Support\Facades\Route;
 
 // Mobile app API (Hyper Ketab). JSON only; errors are {message} in Persian. Customers authenticate with
@@ -44,7 +47,8 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
     });
 
     // RevokeOnPasswordChange: changing the website password signs the app out (401 code=session_revoked)
-    Route::middleware(['auth:sanctum', RevokeOnPasswordChange::class])->group(function () {
+    // TouchLastActive: customers.last_active_at for the «inactive» campaign segment
+    Route::middleware(['auth:sanctum', RevokeOnPasswordChange::class, TouchLastActive::class])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('me', [MeController::class, 'show'])->name('me');
         Route::patch('me', [MeController::class, 'update'])->name('me.update');
@@ -72,6 +76,13 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
         Route::post('wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');
 
         Route::post('support/tickets', [SupportController::class, 'store'])->name('support.tickets');
+
+        // push notifications and the bell («پیام‌های گروهی» in /admin)
+        Route::put('push/token', [PushController::class, 'store'])->middleware('throttle:30,1')->name('push.token');
+        Route::delete('push/token', [PushController::class, 'destroy'])->name('push.token.destroy');
+        Route::get('me/notifications', [InboxController::class, 'index'])->name('me.notifications');
+        Route::post('me/notifications/{campaign}/opened', [InboxController::class, 'opened'])->whereNumber('campaign')->name('me.notifications.opened');
+        Route::put('me/cart', [CartController::class, 'sync'])->middleware('throttle:60,1')->name('me.cart');
 
         Route::post('books/{book}/reviews', [ReviewController::class, 'store'])->whereNumber('book')->middleware('throttle:review')->name('books.reviews.store');
     });

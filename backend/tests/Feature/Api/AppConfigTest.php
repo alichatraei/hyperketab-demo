@@ -16,6 +16,7 @@ class AppConfigTest extends ApiTestCase
             'support' => ['phone' => null, 'email' => null, 'hours' => null, 'telegram' => null, 'whatsapp' => null],
             'faq' => [],
             'invite' => ['enabled' => false],
+            'push' => ['webKey' => null],
         ]);
         $this->assertStringContainsString('public', $res->headers->get('Cache-Control'));
         $this->assertStringContainsString('max-age=300', $res->headers->get('Cache-Control'));
@@ -40,6 +41,7 @@ class AppConfigTest extends ApiTestCase
             'support' => ['phone' => '021-12345678', 'email' => 'support@hyperketab.com', 'hours' => 'شنبه تا پنجشنبه ۹ تا ۱۸', 'telegram' => 'https://t.me/hyperketab', 'whatsapp' => null],
             'faq' => [['q' => 'کتاب‌ها را کجا ببینم؟', 'a' => 'در بخش کتابخانه.']],
             'invite' => ['enabled' => true],
+            'push' => ['webKey' => null],
         ]);
     }
 
@@ -77,6 +79,7 @@ class AppConfigTest extends ApiTestCase
             'support' => ['phone' => '021-00000000', 'email' => 'help@hyperketab.com', 'hours' => null, 'telegram' => 'https://t.me/hyperketab', 'whatsapp' => null],
             'faq' => [['q' => 'ارسال چند روز طول می‌کشد؟', 'a' => 'دو تا پنج روز کاری.']],
             'invite' => ['enabled' => true],
+            'push' => ['webKey' => null],
         ]);
     }
 }

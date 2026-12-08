@@ -2,6 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Push\Fcm;
+use App\Services\Push\WebPushCrypto;
+use App\Services\Sms\BulkSms;
 use App\Services\Sms\OtpSender;
 use App\Services\WooCommerce\Client as WooCommerce;
 use Illuminate\Console\Command;
@@ -21,7 +24,7 @@ class Doctor extends Command
 {
     protected $signature = 'hk:doctor {--no-zibal : skip the Zibal payment-request check}';
 
-    protected $description = 'Check the app database, website database, WooCommerce, TeraWallet, Zibal, SMS and server settings';
+    protected $description = 'Check the app database, website database, WooCommerce, TeraWallet, Zibal, SMS, push and server settings';
 
     private int $fails = 0;
 
@@ -126,10 +129,64 @@ class Doctor extends Command
             }
         }
 
+        $this->pushChecks();
+
         $this->newLine();
         $this->line($this->fails ? "✗ {$this->fails} problem(s) above." : '✓ All required checks passed.');
 
         return self::SUCCESS;
+    }
+
+    /** «پیام‌های گروهی»: FCM (Android app), Web Push (PWA) and the campaign SMS line. Sends nothing. */
+    private function pushChecks(): void
+    {
+        $this->section('Push notifications & campaign SMS («پیام‌های گروهی»)');
+
+        $path = (string) config('hyperketab.push.fcm_credentials');
+        if ($path === '') {
+            $this->check(false, 'FCM_CREDENTIALS not set — the Android app gets no pushes (the in-app bell still works)', warn: true);
+        } else {
+            $fcm = app(Fcm::class);
+            try {
+                $c = $fcm->credentials();
+                $this->check(true, 'FCM service account '.$c['client_email'].' · project '.$c['project_id']);
+                $real = (string) realpath($path);
+                $this->check(! str_contains($real, 'public_html') && ! str_starts_with($real, public_path()), 'the service-account file is outside the web folders');
+                $token = $fcm->accessToken();
+                $this->check(true, 'Google accepted the service account (OAuth token)');
+                // a made-up token: FCM answers INVALID_ARGUMENT, which proves this server may reach FCM and send for the project
+                $res = Http::withToken($token)->acceptJson()->timeout(15)
+                    ->post($fcm->url(), Fcm::message('hk-doctor-not-a-device', 'hk', 'doctor', [], validateOnly: true));
+                $ok = $res->successful() || ($res->status() === 400 && $res->json('error.status') === 'INVALID_ARGUMENT');
+                $this->check($ok, $ok ? 'FCM reachable from this server (dry run, nothing sent)'
+                    : 'FCM dry run refused: HTTP '.$res->status().' '.mb_substr((string) ($res->json('error.message') ?? $res->body()), 0, 160)
+                        .($res->status() === 403 ? ' — Google may refuse this server\'s address: set FCM_ENDPOINT / FCM_OAUTH_URL to a relay' : ''));
+            } catch (Throwable $e) {
+                $this->check(false, 'FCM: '.$this->short($e));
+            }
+        }
+
+        $public = (string) config('hyperketab.push.vapid_public');
+        $private = (string) config('hyperketab.push.vapid_private');
+        if ($public === '' || $private === '') {
+            $this->check(false, 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not set — the web app gets no pushes (create them with hk:vapid-keys on your computer)', warn: true);
+        } else {
+            $this->check(WebPushCrypto::vapidKeysMatch($public, $private), 'VAPID key pair is valid (subject '.config('hyperketab.push.vapid_subject').')');
+            try { // any HTTP answer means the iPhone push service is reachable
+                Http::timeout(10)->get('https://web.push.apple.com/');
+                $this->check(true, 'Apple Web Push service reachable (iPhone web app)');
+            } catch (Throwable $e) {
+                $this->check(false, 'Apple Web Push service unreachable: '.$this->short($e), warn: true);
+            }
+        }
+
+        $line = (string) config('hyperketab.campaigns.sms_from');
+        $this->check($line !== '', $line !== '' ? 'campaign SMS line '.$line : 'SAFIRAK_BULK_FROM not set — campaigns can send push only', warn: true);
+        if ($line !== '' && $line === (string) config('hyperketab.sms.safirak_from')) {
+            $this->check(false, 'the campaign line is the login-code service line: use an advertising line for campaign SMS', warn: true);
+        }
+        [$from, $to] = BulkSms::hours();
+        $this->info('   SMS cap per campaign: '.config('hyperketab.campaigns.sms_max').' numbers · sent between '.$from.':00 and '.$to.':00 Tehran time');
     }
 
     private function section(string $title): void

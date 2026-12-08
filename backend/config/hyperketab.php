@@ -73,6 +73,35 @@ return [
         'lock_hours' => 24,         // …for this long
     ],
 
+    // Push to the app (App\Services\Push). Secrets stay in .env / a file outside public_html.
+    'push' => [
+        // Android (FCM HTTP v1): path of the Firebase service-account JSON («Project settings › Service accounts ›
+        // Generate new private key»), e.g. /home/julaeico/firebase-hyperketab.json — never inside public_html
+        'fcm_credentials' => env('FCM_CREDENTIALS'),
+        // a relay outside Iran can stand in for Google if the host's address is refused (same paths)
+        'fcm_endpoint' => env('FCM_ENDPOINT', 'https://fcm.googleapis.com'),
+        'fcm_oauth_url' => env('FCM_OAUTH_URL'),                // default: token_uri of the JSON file
+        // the web app (PWA): VAPID key pair from `php artisan hk:vapid-keys` (base64url, P-256)
+        'vapid_public' => env('VAPID_PUBLIC_KEY'),
+        'vapid_private' => env('VAPID_PRIVATE_KEY'),
+        'vapid_subject' => env('VAPID_SUBJECT', 'https://hyperketab.com'),
+        'android_channel' => 'default',                          // created by the app before it asks for permission
+        'ttl' => 3 * 86400,                                      // seconds a push waits for a phone that is offline
+        'timeout' => 15,
+    ],
+
+    // «پیام‌های گروهی» in /admin (App\Services\Campaigns): push + the app's bell + SMS to a segment of app customers
+    'campaigns' => [
+        // advertising line of the Safirak panel for campaign SMS (free text through sms/send) — not the service line
+        // of the login codes (SAFIRAK_FROM). Empty = campaigns cannot send SMS.
+        'sms_from' => env('SAFIRAK_BULK_FROM'),
+        'sms_max' => (int) env('HK_SMS_CAMPAIGN_MAX', 1000),     // numbers per campaign; a bigger audience is refused
+        'sms_hours' => env('HK_SMS_HOURS', '8-21'),              // Tehran hours SMS may go out (from-to, "to" excluded)
+        'inbox_days' => 30,                                      // how long a campaign stays in the app's bell
+        'batch' => 200,                                          // recipients per step (Safirak's limit per call)
+        'budget' => 45,                                          // seconds one cron run may spend (cron runs every minute)
+    ],
+
     'auth' => [
         // POST /auth/register (e-mail + password signup). Off: the e-mail is not verified, so new app accounts
         // sign up with a mobile number (OTP). Existing website users can still sign in with e-mail + password.

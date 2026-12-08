@@ -43,3 +43,6 @@ yarn-error.*
 # Android release signing (private) and build outputs
 keystore.properties
 release/
+
+# Firebase config for Android push (see app.config.js)
+google-services.json

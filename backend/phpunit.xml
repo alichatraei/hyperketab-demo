@@ -39,5 +39,11 @@
         <env name="SMS_DRIVER" value="log" force="true"/>
         <env name="ZIBAL_MERCHANT" value="zibal" force="true"/>
         <env name="APP_RETURN_URL" value="hyperketab://pay/result" force="true"/>
+        <!-- push / campaign SMS: tests set their own (generated) values -->
+        <env name="FCM_CREDENTIALS" value="" force="true"/>
+        <env name="FCM_ENDPOINT" value="https://fcm.googleapis.com" force="true"/>
+        <env name="VAPID_PUBLIC_KEY" value="" force="true"/>
+        <env name="VAPID_PRIVATE_KEY" value="" force="true"/>
+        <env name="SAFIRAK_BULK_FROM" value="" force="true"/>
     </php>
 </phpunit>

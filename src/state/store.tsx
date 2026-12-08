@@ -7,11 +7,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Book, BOOKS, byId, COUPONS, FormatKey, formatOf, setCatalog } from '../data/books';
-import { api, API, ApiUser, couponDiscount, ServerOrder, setOnUnauthorized, setToken } from '../api';
+import { api, API, ApiUser, couponDiscount, InboxItem, ServerOrder, setOnUnauthorized, setToken } from '../api';
 import { toBook } from '../api/live';
 import { removeAllAudiobooks, removeAudiobook } from '../audio/offline';
 import { readCatalogCache, writeCatalogCache } from './catalogCache';
 import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
+import { campaignNotifId, pushRoute } from '../push/shared';
 
 export type CartItem = { bookId: string; format: FormatKey; qty: number };
 export type DigitalFormat = 'ebook' | 'audio';
@@ -24,7 +25,8 @@ export type Order = {
   shipping: number; packaging?: number; total: number; pay: 'wallet' | 'gateway'; ship?: string; address?: Address; status: OrderStatus; tracking?: string;
 };
 export type Txn = { id: string; at: number; amount: number; title: string };
-export type Notif = { id: string; at: number; title: string; body: string; read: boolean; icon: string; to?: { screen: string; params?: any } };
+/** cid: a «پیام گروهی» from the admin panel (its opening is counted on the server) */
+export type Notif = { id: string; at: number; title: string; body: string; read: boolean; icon: string; to?: { screen: string; params?: any }; cid?: string };
 export type Download = { bookId: string; format: 'ebook' | 'audio'; mb: number; at: number; expires: number };
 export type Device = { id: string; name: string; at: number; current?: boolean };
 export type Bookmark = { id: string; bookId: string; sec: number; at: number };
@@ -52,11 +54,32 @@ type Persisted = {
   searches: string[];
   settings: Settings;
   invited: number;
+  /** when the app last offered to turn on notifications (0: never) — offered once, after signing in */
+  pushAsked?: number;
 };
 
 const DAY = 86400000;
 const now = () => Date.now();
 const rid = () => Math.random().toString(36).slice(2, 10);
+const MAX_NOTIFS = 80;
+
+/** A «پیام گروهی» in the bell (from GET /me/notifications or a push); `read` survives a refresh. */
+export function campaignNotif(it: Pick<InboxItem, 'title' | 'body' | 'data'> & { cid: string; at: number; read: boolean }): Notif {
+  return { id: campaignNotifId(it.cid), at: it.at, title: it.title, body: it.body, read: it.read, icon: 'bell', to: pushRoute(it.data), cid: it.cid };
+}
+/** adds or updates rows by id (a row once read stays read), newest first, capped */
+function mergeNotifs(list: Notif[], add: Notif[]): Notif[] {
+  if (!add.length) return list;
+  const byIdx = new Map(list.map((n, i) => [n.id, i]));
+  const next = [...list];
+  for (const n of add) {
+    const i = byIdx.get(n.id);
+    if (i === undefined) { byIdx.set(n.id, next.length); next.push(n); continue; }
+    const old = next[i];
+    next[i] = { ...old, ...n, at: Math.min(old.at, n.at), title: n.title || old.title, body: n.body || old.body, read: old.read || n.read };
+  }
+  return next.sort((a, b) => b.at - a.at).slice(0, MAX_NOTIFS);
+}
 
 function seed(): Persisted {
   const t = now();
@@ -110,6 +133,7 @@ function seed(): Persisted {
     searches: ['ملت عشق', 'دولت‌آبادی'],
     settings: { dark: false, push: true, newsletter: false, wifiOnly: true, autoNext: true },
     invited: 1,
+    pushAsked: 0,
   };
 }
 
@@ -177,6 +201,10 @@ type Store = Persisted & {
   deleteAddress: (id: string) => void;
   setDefaultAddress: (id: string) => void;
   markRead: (id?: string) => void;
+  /** a push that arrived or was tapped (campaign rows are merged by id) */
+  addNotif: (n: Notif) => void;
+  /** the «turn on notifications?» sheet was shown */
+  setPushAsked: () => void;
   /** mb: the real size when known (live audio downloads) */
   addDownload: (bookId: string, format: 'ebook' | 'audio', mb?: number) => void;
   removeDownload: (bookId: string, format: 'ebook' | 'audio') => void;
@@ -256,7 +284,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { setToken(st.user?.token ?? null); }, [st.user]);
   useEffect(() => {
     // signed out by the server (password changed, device removed): the downloads go with the session
-    setOnUnauthorized(() => { removeAllAudiobooks(); setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [] })); });
+    setOnUnauthorized(() => { removeAllAudiobooks(); setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [], notifs: s.notifs.filter((n) => !n.cid) })); });
     return () => setOnUnauthorized(null);
   }, []);
 
@@ -266,7 +294,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (API.mock || syncing.current) return;
     syncing.current = true;
     try {
-      const [lib, wal, ords, devs, me] = await Promise.allSettled([api.library(), api.wallet(), api.orders(), api.devices(), api.me()]);
+      const [lib, wal, ords, devs, me, inbox] = await Promise.allSettled([api.library(), api.wallet(), api.orders(), api.devices(), api.me(), api.inbox()]);
       if (lib.status === 'fulfilled') {
         // owned books missing from the catalogue (e.g. unpublished later) still need to open
         let added = false;
@@ -292,6 +320,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (ords.status === 'fulfilled') next.orders = ords.value.map(fromServerOrder).filter((o): o is Order => !!o);
         if (devs.status === 'fulfilled') next.devices = devs.value.map((d) => ({ id: String(d.id), name: d.name, at: d.at ?? now(), current: !!d.current }));
         if (me.status === 'fulfilled') next.user = { ...s.user, ...me.value, token: s.user.token };
+        if (inbox.status === 'fulfilled') {
+          next.notifs = mergeNotifs(s.notifs, inbox.value.map((it) => campaignNotif({ ...it, cid: it.data.cid ?? it.id.replace(/^c/, ''), read: it.opened })));
+        }
         return { ...s, ...next };
       });
     } finally {
@@ -311,6 +342,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub.remove();
   }, [sync, loadCatalog]);
+
+  // live: the cart goes to the server (debounced) — the admin can message people who left books in it
+  const cartSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (API.mock || !hydrated || !userKey) { cartSent.current = null; return; }
+    const body = JSON.stringify(st.cart.map((c) => [c.bookId, c.format, c.qty]));
+    if (body === cartSent.current) return;
+    const t = setTimeout(() => {
+      api.syncCart(stRef.current.cart).then(() => { cartSent.current = body; }).catch(() => {});
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [st.cart, hydrated, userKey]);
 
   // live: reading/listening position goes to the server too (debounced per book)
   const progressT = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -395,7 +438,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!API.mock) {
           api.logout();
           removeAllAudiobooks(); // downloaded audiobooks belong to this account only
-          up(() => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [] }));
+          // the server stops pushes to this device (POST /auth/logout); the account's messages leave the bell
+          up((s) => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [], notifs: s.notifs.filter((n) => !n.cid) }));
           return;
         }
         up(() => ({ user: null, coupon: null }));
@@ -460,6 +504,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }),
       setDefaultAddress: (id) => up(() => ({ defaultAddress: id })),
       markRead: (id) => up((s) => ({ notifs: s.notifs.map((n) => (!id || n.id === id ? { ...n, read: true } : n)) })),
+      addNotif: (n) => up((s) => ({ notifs: mergeNotifs(s.notifs, [n]) })),
+      setPushAsked: () => up(() => ({ pushAsked: now() })),
       addDownload: (bookId, format, realMb) => up((s) => {
         if (s.downloads.some((d) => d.bookId === bookId && d.format === format)) return {};
         const b = byId(bookId);

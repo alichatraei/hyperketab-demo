@@ -72,7 +72,15 @@ export type AppConfig = {
   support: { phone: string | null; email: string | null; hours: string | null; telegram?: string | null; whatsapp?: string | null };
   faq: { q: string; a: string }[];
   invite: { enabled: boolean };
+  /** webKey: the server's VAPID public key (base64url) for Web Push; null → the web app can't get notifications */
+  push?: { webKey: string | null };
 };
+
+/** What a «پیام گروهی» push (and its row in the bell) carries: the campaign and where tapping it goes. */
+export type PushData = { cid?: string; link?: 'book' | 'category'; id?: string; cat?: string };
+export type InboxItem = { id: string; at: number; title: string; body: string; data: PushData; opened: boolean };
+/** A browser's PushSubscription.toJSON() */
+export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 export type AudioPlaylistData = {
   owned: boolean;
@@ -311,6 +319,36 @@ export const api = {
       throw new ApiError((data as any)?.message || (res.status === 429 ? 'صفحه‌ها خیلی سریع ورق خوردند؛ چند ثانیه صبر کنید.' : 'دریافت صفحه ممکن نشد.'), res.status);
     }
     return res.arrayBuffer();
+  },
+
+  /**
+   * PUT /push/token — where this device gets the admin's «پیام‌های گروهی»: the Android app's FCM token, or the web
+   * app's push subscription. Sent on every start while notifications are on (keeps it fresh).
+   */
+  async pushRegister(provider: 'fcm' | 'webpush', token: string | WebPushSubscription): Promise<void> {
+    if (API.mock) return;
+    await http('PUT', '/push/token', { provider, token });
+  },
+  /** DELETE /push/token — notifications turned off, or signing out: no more pushes to this device */
+  async pushUnregister(): Promise<void> {
+    if (API.mock) return;
+    await http('DELETE', '/push/token');
+  },
+  /** GET /me/notifications — the messages the shop sent this customer (the last 30 days) */
+  async inbox(): Promise<InboxItem[]> {
+    if (API.mock) return [];
+    return (await http<{ items: InboxItem[] }>('GET', '/me/notifications')).items ?? [];
+  },
+  /** POST /me/notifications/{campaign}/opened — counts the open in the admin panel (once) */
+  async inboxOpened(cid: string): Promise<void> {
+    if (API.mock || !/^\d+$/.test(cid)) return;
+    await http('POST', `/me/notifications/${cid}/opened`);
+  },
+  /** PUT /me/cart — the cart, for the «سبد خرید پر» audience of the admin's messages */
+  async syncCart(items: { bookId: string; format: FormatKey; qty: number }[]): Promise<void> {
+    if (API.mock) return;
+    const lines = items.filter((i) => /^\d+$/.test(i.bookId)).map((i) => ({ book_id: Number(i.bookId), format: i.format, qty: i.qty }));
+    await http('PUT', '/me/cart', { items: lines });
   },
 
   /** POST /support/tickets */

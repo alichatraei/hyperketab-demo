@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Concerns\ReadsDeviceHeaders;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
+use App\Models\PushToken;
 use App\Services\CustomerAccounts;
 use App\Services\OtpService;
 use App\Services\WordPress\UserDirectory;
@@ -112,6 +113,8 @@ class AuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()?->delete();
+        // a signed-out phone gets no more pushes for this account
+        PushToken::forgetDevice($request->user()->id, $this->header($request, 'X-Device-Id', 100));
 
         return response()->json(['message' => 'از حساب خارج شدید.']);
     }
