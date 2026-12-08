@@ -66,7 +66,15 @@
           "enableBackgroundPlayback": true
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#C02E2C",
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "extra": {}
   }

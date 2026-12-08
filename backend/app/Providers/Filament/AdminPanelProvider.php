@@ -13,7 +13,8 @@ use Filament\Widgets\AccountWidget;
 
 /**
  * «مدیریت کل» — /admin, role = super only (User::canAccessPanel).
- * Catalogue (shared with the content panel) + sales, customers & wallet, support, shipping rules, panel users.
+ * Catalogue (shared with the content panel) + sales, customers & wallet, group messages (push/SMS), support,
+ * shipping rules, panel users.
  */
 class AdminPanelProvider extends PanelProvider
 {
@@ -28,6 +29,7 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 Nav::CATALOG,
                 Nav::SALES,
+                Nav::MESSAGES,
                 Nav::SUPPORT,
                 Nav::SHIPPING,
                 Nav::SYSTEM,

@@ -34,6 +34,8 @@ class AppController extends Controller
             ],
             'faq' => $faq,
             'invite' => ['enabled' => (bool) Settings::get('invite.enabled', false)],
+            // the web app subscribes to Web Push with this VAPID public key (null = push off on the web)
+            'push' => ['webKey' => ((string) config('hyperketab.push.vapid_public')) ?: null],
         ])->header('Cache-Control', 'public, max-age=300');
     }
 }

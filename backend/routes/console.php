@@ -27,3 +27,6 @@ Artisan::command('inspire', function () {
 
 // drop expired app sign-in tokens
 \Illuminate\Support\Facades\Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+// «پیام‌های گروهی»: due push/SMS campaigns, a time-boxed step each minute (App\Services\Campaigns\Runner)
+\Illuminate\Support\Facades\Schedule::command('hk:send-campaigns')->everyMinute()->withoutOverlapping();

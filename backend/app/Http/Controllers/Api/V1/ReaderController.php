@@ -10,6 +10,7 @@ use App\Models\Book;
 use App\Models\Device;
 use App\Models\Entitlement;
 use App\Models\Order;
+use App\Models\PushToken;
 use App\Services\LicenceService;
 use App\Services\ReaderPages;
 use Illuminate\Http\JsonResponse;
@@ -108,6 +109,7 @@ class ReaderController extends Controller
         $device = $customer->devices()->active()->findOrFail($id);
         $device->update(['revoked_at' => now()]);
         $customer->tokens()->where('name', 'device:'.$device->device_id)->delete();
+        PushToken::forgetDevice($customer->id, $device->device_id);
 
         return response()->json(['message' => 'دستگاه حذف شد.']);
     }
