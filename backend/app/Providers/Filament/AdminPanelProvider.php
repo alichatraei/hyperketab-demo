@@ -28,6 +28,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->navigationGroups([
                 Nav::CATALOG,
+                Nav::HOME,
                 Nav::SALES,
                 Nav::MESSAGES,
                 Nav::SUPPORT,

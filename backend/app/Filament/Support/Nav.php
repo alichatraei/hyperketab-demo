@@ -7,6 +7,8 @@ final class Nav
 {
     public const CATALOG = 'کاتالوگ';
 
+    public const HOME = 'صفحه اصلی اپ';
+
     public const SALES = 'فروش و مشتریان';
 
     public const MESSAGES = 'اطلاع‌رسانی';

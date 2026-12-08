@@ -78,6 +78,7 @@ class AdminPagesTest extends TestCase
             "/admin/books/{$this->book->id}/book-formats/{$this->ebook->id}/edit",
             "/admin/books/{$this->book->id}/book-formats/{$this->audio->id}/edit",
             '/admin/categories',
+            '/admin/home-items',
             '/admin/orders',
             "/admin/orders/{$this->order->id}",
             "/admin/orders/{$this->order->id}/edit",
@@ -121,6 +122,7 @@ class AdminPagesTest extends TestCase
             "/content/books/{$this->book->id}/edit",
             "/content/books/{$this->book->id}/book-formats/{$this->audio->id}/edit",
             '/content/categories',
+            '/content/home-items',
         ] as $url) {
             $this->get($url)->assertOk();
         }

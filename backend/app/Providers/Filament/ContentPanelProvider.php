@@ -25,6 +25,7 @@ class ContentPanelProvider extends PanelProvider
             ->path('content')
             ->navigationGroups([
                 Nav::CATALOG,
+                Nav::HOME,
             ])
             ->discoverResources(in: app_path('Filament/Shared/Resources'), for: 'App\Filament\Shared\Resources')
             ->pages([

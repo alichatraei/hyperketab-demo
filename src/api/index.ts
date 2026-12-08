@@ -82,6 +82,13 @@ export type InboxItem = { id: string; at: number; title: string; body: string; d
 /** A browser's PushSubscription.toJSON() */
 export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
+/** GET /home — what the admin placed on the home screen («صفحه اصلی اپ» in the panel); until = end of its schedule. */
+export type HomeLink = { type: 'book'; id: string } | { type: 'category'; id: string; name: string } | { type: 'url'; url: string } | null;
+export type HomeSlide = { id: string; image: string; title: string | null; link: HomeLink; until: string | null };
+export type HomeBanner = HomeSlide & { kind: 'banner'; /** width ÷ height of the picture */ ratio: number | null };
+export type HomeRow = { id: string; kind: 'books'; title: string; category: { id: string; name: string }; until: string | null };
+export type HomeSlot = 'slot1' | 'slot2' | 'slot3' | 'slot4';
+export type HomeData = { slider: HomeSlide[]; slots: Record<HomeSlot, (HomeBanner | HomeRow)[]> };
 export type AudioPlaylistData = {
   owned: boolean;
   /** free-sample length in seconds (non-owners) */
@@ -289,6 +296,8 @@ export const api = {
   },
   /** GET /app/config — support contacts, FAQ and feature switches set in the admin panel */
   async appConfig(): Promise<AppConfig> { return http('GET', '/app/config'); },
+  /** GET /home — the top slider and the in-scroll slots set in the admin panel (demo: none) */
+  async home(): Promise<HomeData> { return http('GET', '/home'); },
   /** GET /files/{book} — the encrypted envelope (raw JSON text, handed to the reader as-is) */
   async bookFile(bookId: string, sample = false): Promise<string> {
     const res = await fetch(`${API.base}/files/${bookId}${sample ? '?sample=1' : ''}`, {

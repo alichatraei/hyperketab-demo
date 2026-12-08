@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AudioController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CartController;
 use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\HooksController;
 use App\Http\Controllers\Api\V1\InboxController;
 use App\Http\Controllers\Api\V1\LibraryController;
@@ -32,6 +33,7 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
     // with a customer token the customer's own review is included too (also while pending)
     Route::get('books/{book}/reviews', [ReviewController::class, 'index'])->whereNumber('book')->name('books.reviews');
     Route::get('app/config', [AppController::class, 'config'])->name('app.config');
+    Route::get('home', [HomeController::class, 'index'])->name('home');
     // the website reports changed products (re-imported from its database; no secret needed)
     Route::post('hooks/products', [HooksController::class, 'products'])->middleware('throttle:30,1')->name('hooks.products');
 
