@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fa, faDate, isDark, PHYS_RIGHT, price } from '../theme';
-import { byId, FORMAT_LABEL, FormatKey, reviewsFor, similarTo, UPCOMING_LABEL } from '../data/books';
+import { byId, FORMAT_LABEL, FormatKey, PRINT_ONLY, reviewsFor, similarTo, UPCOMING_LABEL } from '../data/books';
 import { BookCard, Button, Chip, Cover, fmtColor, fmtIcon, HRow, Icon, IconButton, Input, PriceTag, s, Section, Sheet, Stars, T, useToast } from '../components/ui';
 import { coverScheme } from '../components/BookCover';
 import { useStore } from '../state/store';
@@ -65,6 +65,7 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
   const primary = () => {
     if (owned) return navigation.navigate(fmt === 'audio' ? 'Player' : 'Reader', { id: book.id });
     if (added) return navigation.navigate('Tabs', { screen: 'Cart' });
+    if (PRINT_ONLY && fmt !== 'print') { toast(`نسخه ${FORMAT_LABEL[fmt]} به‌زودی در اپلیکیشن`); return; } // Bazaar build
     add(book.id, fmt);
     toast(`نسخه ${FORMAT_LABEL[fmt]} به سبد اضافه شد`, 'bag');
   };
@@ -178,8 +179,22 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
               );
             })}
           </View>
-          {book.upcoming?.map((u) => (
-            // priced on the website, not sellable here yet (file not uploaded, or a summary)
+          {book.upcoming?.map((u) => u.key !== 'summary' && owns(book.id, u.key) ? (
+            // not sold in this build (Cafe Bazaar) but already bought on the website: open it
+            <PressScale scaleTo={0.98} key={u.key} accessibilityRole="button" accessibilityLabel={`نسخه ${UPCOMING_LABEL[u.key]}، در کتابخانه شما`}
+              onPress={() => navigation.navigate(u.key === 'audio' ? 'Player' : 'Reader', { id: book.id })}
+              style={({ pressed }) => [s.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.soft : colors.card }]}>
+              <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>
+                <Icon name={fmtIcon(u.key)} size={22} color={fmtColor(u.key).c} duo accent={fmtColor(u.key).c} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T w="bold" size={15}>{UPCOMING_LABEL[u.key]}</T>
+                <T size={12.5} color={colors.text2} numberOfLines={1}>{u.key === 'audio' ? 'شنیدن' : 'خواندن'}</T>
+              </View>
+              <View style={[s.row, { gap: 4 }]}><Icon name="check" size={16} color={colors.ok} /><T w="bold" size={13} color={colors.ok}>در کتابخانه</T></View>
+            </PressScale>
+          ) : (
+            // priced on the website, not sellable here yet (file not uploaded, a summary, or the Bazaar build)
             <View key={u.key} accessibilityLabel={`نسخه ${UPCOMING_LABEL[u.key]}، به‌زودی، ${price(u.price)} تومان`}
               style={[s.row, { gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }]}>
               <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>

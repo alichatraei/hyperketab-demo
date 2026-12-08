@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { clock, colors, fa, faDate, price } from '../theme';
-import { byId, Chapter, formatOf } from '../data/books';
+import { byId, Chapter, formatOf, PRINT_ONLY } from '../data/books';
 import { Button, Cover, Empty, Icon, IconButton, ListRow, s, Sheet, T, useToast } from '../components/ui';
 import { useStore } from '../state/store';
 import { api, API, ApiError } from '../api';
@@ -197,8 +197,10 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
         {!owned ? (
           <View style={{ margin: 22, marginBottom: 0, padding: 14, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)', gap: 10 }}>
             <T w="bold" color={ON_DARK}>{sampleEnded ? 'پایان نمونه رایگان' : `در حال شنیدن ${sampleLen} نمونه رایگان`}</T>
-            <T size={12.5} color={ON_DARK2}>نسخه کامل: {book.audioDuration} – {price(formatOf(book, 'audio')?.price ?? 0)} تومان</T>
-            <Button title={inCart(book.id, 'audio') ? 'مشاهده سبد خرید' : 'خرید نسخه کامل'} icon="bag" small onPress={buy} />
+            <T size={12.5} color={ON_DARK2}>{PRINT_ONLY ? `نسخه کامل: ${book.audioDuration}` : `نسخه کامل: ${book.audioDuration} – ${price(formatOf(book, 'audio')?.price ?? 0)} تومان`}</T>
+            {PRINT_ONLY
+              ? <T size={12.5} color={ON_DARK2}>نسخه کامل به‌زودی در اپلیکیشن</T>
+              : <Button title={inCart(book.id, 'audio') ? 'مشاهده سبد خرید' : 'خرید نسخه کامل'} icon="bag" small onPress={buy} />}
           </View>
         ) : null}
 

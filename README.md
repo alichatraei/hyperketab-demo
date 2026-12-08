@@ -22,9 +22,15 @@ npm run export:web        # خروجی PWA در dist/ (مسیرها نسبی‌�
 پیش‌نیاز: JDK 17 و Android SDK (`~/Library/Android/sdk`).
 
 ```bash
-bash scripts/build-android-release.sh          # APK برای کافه‌بازار، مایکت و نصب مستقیم
-bash scripts/build-android-release.sh --aab    # AAB برای گوگل‌پلی
+bash scripts/build-android-release.sh            # APK برای نصب مستقیم و مایکت
+bash scripts/build-android-release.sh --bazaar   # APK برای کافه‌بازار (فقط کتاب چاپی فروخته می‌شود)
+bash scripts/build-android-release.sh --aab      # AAB برای گوگل‌پلی
 ```
+
+**نسخه کافه‌بازار:** بازار برای فروش محتوای دیجیتال داخل اپ، پرداخت درون‌برنامه‌ای خودش را الزامی می‌داند و پرداخت با درگاه دیگر
+می‌تواند باعث رد شدن برنامه شود. برای همین در خروجی `--bazaar` نسخه‌های الکترونیک و صوتی «به‌زودی» نمایش داده می‌شوند و
+خریدنی نیستند؛ کتاب چاپی (کالای فیزیکی) و شارژ کیف پول مثل قبل با درگاه پرداخت می‌شوند و کتاب‌هایی که کاربر از سایت خریده در
+کتابخانه باز می‌شوند. خروجی: `release/hyperketab-<version>-<versionCode>-bazaar.apk`.
 
 خروجی به سرور واقعی وصل است؛ برای نسخه نمایشی بدون سرور: `EXPO_PUBLIC_API_BASE= bash scripts/build-android-release.sh`.
 اسکریپت رمز کلید را (بدون نمایش) می‌پرسد، `expo prebuild` و Gradle را اجرا می‌کند، خروجی را در `release/hyperketab-<version>-<versionCode>.apk` می‌گذارد و امضا را نشان می‌دهد.

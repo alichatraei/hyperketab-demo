@@ -199,11 +199,29 @@ export const finishBook = (x: Omit<Book, 'audioDuration'> & { audioDuration?: st
 });
 
 /**
+ * Cafe Bazaar build (EXPO_PUBLIC_STORE=bazaar, `build-android-release.sh --bazaar`): Bazaar requires its own
+ * in-app billing for digital goods, so e-book and audiobook editions are not sold there — they show as «به‌زودی»
+ * like editions without a file. Printed books (physical goods) are paid as everywhere else; books bought on the
+ * website still open from the library.
+ */
+export const PRINT_ONLY = process.env.EXPO_PUBLIC_STORE === 'bazaar';
+
+/** In the Bazaar build: digital editions move from the editions on sale to «به‌زودی». */
+function forSale(b: Book): Book {
+  const digital = b.formats.filter((f) => f.key !== 'print');
+  if (!PRINT_ONLY || !digital.length) return b;
+  const soon = b.upcoming ?? [];
+  const upcoming: Upcoming[] = [...soon, ...digital.filter((f) => !soon.some((u) => u.key === f.key)).map((f) => ({ key: f.key as UpcomingKey, price: f.price }))];
+  return { ...b, formats: b.formats.filter((f) => f.key === 'print'), upcoming };
+}
+
+/**
  * Replaces the catalogue with the server's (live mode). The array is updated in place so every
  * `BOOKS` import sees the new list; the store bumps `catalogRev` so screens re-render.
+ * In the Bazaar build only books with a printed edition are listed.
  */
 export function setCatalog(list: Book[], cats?: { key: string; name: string }[]) {
-  if (list.length) BOOKS.splice(0, BOOKS.length, ...list);
+  if (list.length) BOOKS.splice(0, BOOKS.length, ...(PRINT_ONLY ? list.map(forSale).filter((b) => b.formats.length) : list));
   if (cats?.length) CATEGORIES.splice(0, CATEGORIES.length, ...cats);
 }
 

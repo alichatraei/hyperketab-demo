@@ -174,7 +174,7 @@ export default function HomeScreen() {
   const forYou = fit(sortBooks(BOOKS.filter((b) => !owned.has(b.id) && likedCats.has(b.category)), 'rating')).slice(0, 8);
   const reading = loggedIn ? lastOpened(library, 'ebook') : undefined;
   const continuing = loggedIn ? [reading, lastOpened(library, 'audio')].filter((x): x is LibItem => !!x) : [];
-  const audioBooks = sortBooks(BOOKS.filter((b) => b.audioDuration), 'popular').slice(0, 8);
+  const audioBooks = sortBooks(BOOKS.filter((b) => b.audioDuration && b.formats.some((f) => f.key === 'audio')), 'popular').slice(0, 8);
   // format chips only for formats on sale, and only when there is more than one to choose from
   const formats = catalogFormats();
   const filters = formats.length > 1 ? FILTERS.filter((f) => f.k === 'all' || formats.includes(f.k)) : [];

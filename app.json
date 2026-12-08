@@ -2,7 +2,7 @@
   "expo": {
     "name": "هایپر کتاب",
     "slug": "hyperketab",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/icon.png"
       },
-      "versionCode": 3,
+      "versionCode": 4,
       "permissions": []
     },
     "web": {

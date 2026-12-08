@@ -6,7 +6,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Book, BOOKS, byId, COUPONS, FormatKey, formatOf, setCatalog } from '../data/books';
+import { Book, BOOKS, byId, COUPONS, FormatKey, formatOf, PRINT_ONLY, setCatalog } from '../data/books';
 import { api, API, ApiUser, couponDiscount, InboxItem, ServerOrder, setOnUnauthorized, setToken } from '../api';
 import { toBook } from '../api/live';
 import { removeAllAudiobooks, removeAudiobook } from '../audio/offline';
@@ -264,8 +264,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!saved || saved.v !== 1) return;
         const base = initial();
         const library = saved.library ?? base.library;
-        // never keep a digital edition in the cart that the user already owns
-        const cart = (saved.cart ?? []).filter((c) => c.format === 'print' || !library.some((l) => l.bookId === c.bookId && l.format === c.format));
+        // never keep a digital edition in the cart that the user already owns (or any, in the Bazaar build)
+        const cart = (saved.cart ?? []).filter((c) => c.format === 'print' || (!PRINT_ONLY && !library.some((l) => l.bookId === c.bookId && l.format === c.format)));
         // live: a saved coupon must be re-validated by the server (its details aren't cached)
         const coupon = API.mock ? saved.coupon ?? null : null;
         setSt({ ...base, ...saved, library, cart, coupon, settings: { ...base.settings, ...saved.settings } });
@@ -418,6 +418,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       totals,
 
       add: (bookId, format) => up((s) => {
+        if (format !== 'print' && PRINT_ONLY) return {}; // Bazaar build: digital editions are not sold
         if (format !== 'print' && s.library.some((l) => l.bookId === bookId && l.format === format)) return {};
         const ex = s.cart.find((x) => x.bookId === bookId && x.format === format);
         if (ex) return format === 'print' ? { cart: s.cart.map((x) => (x === ex ? { ...x, qty: Math.min(10, x.qty + 1) } : x)) } : {};

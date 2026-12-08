@@ -24,6 +24,12 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "EXPO_PUBLIC_API_BASE=https://api.hyperketab.com/api/v1 npx expo start --web --port 8083"],
       "port": 8083
+    },
+    {
+      "name": "web-bazaar",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "EXPO_PUBLIC_STORE=bazaar EXPO_PUBLIC_API_BASE=http://localhost:8091/api/v1 npx expo start --web --port 8084"],
+      "port": 8084
     }
   ]
 }
