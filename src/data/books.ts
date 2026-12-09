@@ -44,6 +44,11 @@ export type Book = {
 
 export const COVER = require('../../assets/cover.jpg');
 
+/** The book's page on the website, for sharing: WordPress sends ?p=<product id> on to the product's own address.
+ *  A book with no website product gets a product search for its title there. */
+export const siteUrl = (b: Pick<Book, 'wcId' | 'title'>) =>
+  b.wcId ? `https://hyperketab.com/?p=${encodeURIComponent(b.wcId)}` : `https://hyperketab.com/?post_type=product&s=${encodeURIComponent(b.title)}`;
+
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 const fa = (v: string | number) => String(v).replace(/[0-9]/g, (d) => FA[+d]);
 const dur = (min: number) => {

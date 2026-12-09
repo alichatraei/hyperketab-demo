@@ -4,8 +4,8 @@ namespace App\Support\Pdf;
 
 /**
  * Stamps a page made by PdfPageExtractor with its reader's details, in the PDF itself: an incremental update
- * replaces the empty watermark form (object 7) with one that repeats $tile diagonally across the page and
- * prints $footer along the bottom edge. Text is Latin (Helvetica, no embedded font); anything else is dropped.
+ * replaces the empty watermark form (object 7) with one that prints $tile diagonally three times down the page
+ * (upper, middle, lower: enough to mark any crop, few enough not to disturb reading) and $footer along the bottom edge. Text is Latin (Helvetica, no embedded font); anything else is dropped.
  */
 final class PdfStamp
 {
@@ -78,22 +78,18 @@ final class PdfStamp
         };
         [$w, $h] = $rotate === 90 || $rotate === 270 ? [$y1 - $y0, $x1 - $x0] : [$x1 - $x0, $y1 - $y0];
         $cx = $w / 2;
-        $cy = $h / 2;
 
         $fs = max(8.0, min(14.0, $w / 42));
-        $stepX = self::width($tile) * $fs + 4 * $fs;
-        $stepY = 5 * $fs;
         $c = cos(deg2rad(28));
         $s = sin(deg2rad(28));
-        $r = hypot($w, $h) / 2 + $stepX;
+        $half = self::width($tile) * $fs / 2;
         $text = self::escape($tile);
 
         $out = sprintf("q %d %d %d %d %.2F %.2F cm\n", $cos, $sin, -$sin, $cos, $ox, $oy);
         $out .= sprintf("q /G1 gs 0.12 0.12 0.15 rg BT /F1 %.2F Tf\n", $fs);
-        for ($y = -$r, $row = 0; $y <= $r; $y += $stepY, $row++) {
-            for ($x = -$r - ($row % 2) * $stepX / 2; $x <= $r; $x += $stepX) {
-                $out .= sprintf("%.4F %.4F %.4F %.4F %.2F %.2F Tm (%s) Tj\n", $c, $s, -$s, $c, $cx + $x * $c - $y * $s, $cy + $x * $s + $y * $c, $text);
-            }
+        foreach ([0.78, 0.5, 0.22] as $at) {
+            // centred on (cx, h·at), turned 28° like before
+            $out .= sprintf("%.4F %.4F %.4F %.4F %.2F %.2F Tm (%s) Tj\n", $c, $s, -$s, $c, $cx - $half * $c, $h * $at - $half * $s, $text);
         }
         $out .= "ET Q\n";
 
