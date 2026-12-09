@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fa, faDate, isDark, PHYS_RIGHT, price } from '../theme';
-import { byId, FORMAT_LABEL, FormatKey, PRINT_ONLY, reviewsFor, similarTo, UPCOMING_LABEL } from '../data/books';
+import { byId, FORMAT_LABEL, FormatKey, PRINT_ONLY, reviewsFor, similarTo, siteUrl, UPCOMING_LABEL } from '../data/books';
 import { BookCard, Button, Chip, Cover, fmtColor, fmtIcon, HRow, Icon, IconButton, Input, PriceTag, s, Section, Sheet, Stars, T, useToast } from '../components/ui';
 import { coverScheme } from '../components/BookCover';
 import { useStore } from '../state/store';
@@ -54,7 +54,7 @@ export default function BookScreen({ route, navigation }: ScreenProps<'Book'>) {
   const cartPop = useBump(added);
 
   const share = async () => {
-    const url = `https://hyperketab.com/book/${book.id}`;
+    const url = siteUrl(book);
     const message = `«${book.title}» نوشته ${book.author} را در هایپر کتاب ببین:\n${url}`;
     try {
       if (Platform.OS === 'web' && !(navigator as any).share) { await Clipboard.setStringAsync(url); toast('لینک کتاب کپی شد', 'copy'); return; }

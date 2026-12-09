@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { clock, colors, fa, faDate, price } from '../theme';
-import { byId, Chapter, formatOf, PRINT_ONLY } from '../data/books';
+import { byId, Chapter, formatOf, PRINT_ONLY, siteUrl } from '../data/books';
 import { Button, Cover, Empty, Icon, IconButton, ListRow, s, Sheet, T, useToast } from '../components/ui';
 import { useStore } from '../state/store';
 import { api, API, ApiError } from '../api';
@@ -102,7 +102,7 @@ export default function PlayerScreen({ route, navigation }: ScreenProps<'Player'
   const sampleEnded = !owned && pos >= limit;
   const pct = (pos / total) * 100;
   const share = async () => {
-    const url = `https://hyperketab.com/listen/${book.id}`;
+    const url = siteUrl(book);
     try {
       if (Platform.OS === 'web' && !(navigator as any).share) { await Clipboard.setStringAsync(url); toast('لینک کپی شد', 'copy'); return; }
       await Share.share({ message: `دارم «${book.title}» را در هایپر کتاب گوش می‌دهم:\n${url}`, url });
