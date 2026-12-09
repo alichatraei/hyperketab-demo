@@ -12,7 +12,7 @@ import { toBook } from '../api/live';
 import { removeAllAudiobooks, removeAudiobook } from '../audio/offline';
 import { readCatalogCache, writeCatalogCache } from './catalogCache';
 import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
-import { campaignNotifId, pushRoute } from '../push/shared';
+import { campaignNotifId, pushRoute, ticketNotifId } from '../push/shared';
 
 export type CartItem = { bookId: string; format: FormatKey; qty: number };
 export type DigitalFormat = 'ebook' | 'audio';
@@ -25,8 +25,8 @@ export type Order = {
   shipping: number; packaging?: number; total: number; pay: 'wallet' | 'gateway'; ship?: string; address?: Address; status: OrderStatus; tracking?: string;
 };
 export type Txn = { id: string; at: number; amount: number; title: string };
-/** cid: a «پیام گروهی» from the admin panel (its opening is counted on the server) */
-export type Notif = { id: string; at: number; title: string; body: string; read: boolean; icon: string; to?: { screen: string; params?: any }; cid?: string };
+/** cid: a «پیام گروهی» from the admin panel (its opening is counted on the server); tid: a support reply to that ticket */
+export type Notif = { id: string; at: number; title: string; body: string; read: boolean; icon: string; to?: { screen: string; params?: any }; cid?: string; tid?: string };
 export type Download = { bookId: string; format: 'ebook' | 'audio'; mb: number; at: number; expires: number };
 export type Device = { id: string; name: string; at: number; current?: boolean };
 export type Bookmark = { id: string; bookId: string; sec: number; at: number };
@@ -67,6 +67,17 @@ const MAX_NOTIFS = 80;
 export function campaignNotif(it: Pick<InboxItem, 'title' | 'body' | 'data'> & { cid: string; at: number; read: boolean }): Notif {
   return { id: campaignNotifId(it.cid), at: it.at, title: it.title, body: it.body, read: it.read, icon: 'bell', to: pushRoute(it.data), cid: it.cid };
 }
+/** A support reply in the bell (from GET /me/notifications or a push): one row per reply, opening the ticket. */
+export function ticketNotif(it: Pick<InboxItem, 'title' | 'body' | 'data'> & { id?: string; at: number; read: boolean }): Notif {
+  const tid = it.data.id ?? '';
+  return { id: it.id ?? ticketNotifId(it.data.mid ?? `${tid}-${it.at}`), at: it.at, title: it.title, body: it.body, read: it.read, icon: 'chat', to: pushRoute(it.data), tid };
+}
+/** server rows: campaigns and support replies */
+const inboxNotif = (it: InboxItem): Notif => (it.data.link === 'ticket'
+  ? ticketNotif({ ...it, read: it.opened })
+  : campaignNotif({ ...it, cid: it.data.cid ?? it.id.replace(/^c/, ''), read: it.opened }));
+/** the account's rows from the server leave the bell when signing out */
+const localOnly = (n: Notif) => !n.cid && !n.tid;
 /** adds or updates rows by id (a row once read stays read), newest first, capped */
 function mergeNotifs(list: Notif[], add: Notif[]): Notif[] {
   if (!add.length) return list;
@@ -170,6 +181,10 @@ type Store = Persisted & {
   catalogRev: number;
   /** live mode: refresh library, wallet, orders and devices from the server */
   sync: () => Promise<void>;
+  /** support replies not opened yet (the badge on «تیکت‌های پشتیبانی») */
+  ticketUnread: number;
+  /** reads the badge again (after opening a ticket, or when a reply arrives) */
+  refreshTickets: () => void;
   /** live mode: a paid order the server returned (wallet payment) */
   applyOrder: (o: ServerOrder) => Order | null;
   clearCart: () => void;
@@ -234,6 +249,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const saveT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stRef = useRef(st);
   useEffect(() => { stRef.current = st; }, [st]);
+  const [ticketUnread, setTicketUnread] = useState(0);
+  const refreshTickets = useCallback(() => {
+    if (!stRef.current.user) { setTicketUnread(0); return; }
+    api.ticketSummary().then((r) => setTicketUnread(r.unread || 0)).catch(() => {});
+  }, []);
 
   // live catalogue: the cached copy first (instant start, works offline), then the server's
   const loadCatalog = useCallback(async () => {
@@ -284,7 +304,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { setToken(st.user?.token ?? null); }, [st.user]);
   useEffect(() => {
     // signed out by the server (password changed, device removed): the downloads go with the session
-    setOnUnauthorized(() => { removeAllAudiobooks(); setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [], notifs: s.notifs.filter((n) => !n.cid) })); });
+    setOnUnauthorized(() => { removeAllAudiobooks(); setTicketUnread(0); setSt((s) => ({ ...s, user: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [], notifs: s.notifs.filter(localOnly) })); });
     return () => setOnUnauthorized(null);
   }, []);
 
@@ -294,7 +314,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (API.mock || syncing.current) return;
     syncing.current = true;
     try {
-      const [lib, wal, ords, devs, me, inbox] = await Promise.allSettled([api.library(), api.wallet(), api.orders(), api.devices(), api.me(), api.inbox()]);
+      const [lib, wal, ords, devs, me, inbox, tickets] = await Promise.allSettled([api.library(), api.wallet(), api.orders(), api.devices(), api.me(), api.inbox(), api.ticketSummary()]);
+      if (tickets.status === 'fulfilled') setTicketUnread(tickets.value.unread || 0);
       if (lib.status === 'fulfilled') {
         // owned books missing from the catalogue (e.g. unpublished later) still need to open
         let added = false;
@@ -321,7 +342,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (devs.status === 'fulfilled') next.devices = devs.value.map((d) => ({ id: String(d.id), name: d.name, at: d.at ?? now(), current: !!d.current }));
         if (me.status === 'fulfilled') next.user = { ...s.user, ...me.value, token: s.user.token };
         if (inbox.status === 'fulfilled') {
-          next.notifs = mergeNotifs(s.notifs, inbox.value.map((it) => campaignNotif({ ...it, cid: it.data.cid ?? it.id.replace(/^c/, ''), read: it.opened })));
+          next.notifs = mergeNotifs(s.notifs, inbox.value.map(inboxNotif));
         }
         return { ...s, ...next };
       });
@@ -334,6 +355,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const userKey = st.user?.token;
   useEffect(() => { if (hydrated && userKey) sync(); }, [hydrated, userKey, sync]);
+  // demo mode has no sync(): read the tickets' badge from the sample data
+  useEffect(() => { if (API.mock && hydrated) refreshTickets(); }, [hydrated, userKey, refreshTickets]);
   useEffect(() => {
     if (API.mock) return;
     let last = Date.now(); // start-up already synced
@@ -396,6 +419,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       catalogRev,
       sync,
+      ticketUnread,
+      refreshTickets,
       clearCart,
       applyOrder: (so) => {
         const order = fromServerOrder(so);
@@ -440,9 +465,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           api.logout();
           removeAllAudiobooks(); // downloaded audiobooks belong to this account only
           // the server stops pushes to this device (POST /auth/logout); the account's messages leave the bell
-          up((s) => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [], notifs: s.notifs.filter((n) => !n.cid) }));
+          setTicketUnread(0);
+          up((s) => ({ user: null, coupon: null, library: [], orders: [], wallet: 0, txns: [], devices: [], downloads: [], notifs: s.notifs.filter(localOnly) }));
           return;
         }
+        setTicketUnread(0);
         up(() => ({ user: null, coupon: null }));
       },
       updateUser: (p) => up((s) => ({ user: s.user ? { ...s.user, ...p } : s.user })),
@@ -533,7 +560,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSetting: (k, v) => up((s) => ({ settings: { ...s.settings, [k]: v } })),
       resetDemo: () => setSt(initial()),
     };
-  }, [st, hydrated, totals, up, shippingRules, catalogRev, sync, pushProgress, clearCart]);
+  }, [st, hydrated, totals, up, shippingRules, catalogRev, sync, ticketUnread, refreshTickets, pushProgress, clearCart]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

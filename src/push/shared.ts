@@ -13,7 +13,7 @@ export type PushHandlers = {
   token: () => void;
 };
 
-/** The push's `data` (or a bell row's): {cid, link, id, cat}; Android may hand it over still as a JSON string. */
+/** The push's `data` (or a bell row's): {cid, link, id, cat, mid}; Android may hand it over still as a JSON string. */
 export function parsePushData(raw: unknown): PushData {
   let d = raw as Record<string, unknown> | null | undefined;
   if (d && typeof d.body === 'string' && d.cid === undefined) {
@@ -23,18 +23,23 @@ export function parsePushData(raw: unknown): PushData {
   const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : undefined);
   return {
     cid: str(d.cid),
-    link: d.link === 'book' || d.link === 'category' ? d.link : undefined,
+    link: d.link === 'book' || d.link === 'category' || d.link === 'ticket' ? d.link : undefined,
     id: str(d.id),
     cat: typeof d.cat === 'string' ? d.cat : undefined,
+    mid: str(d.mid),
   };
 }
 
-/** Where a message opens: the book, the category's list, or nothing (it stays in the bell). */
+/** Where a message opens: the book, the category's list, a support ticket, or nothing (it stays in the bell). */
 export function pushRoute(d: PushData): { screen: string; params?: any } | undefined {
   if (d.link === 'book' && d.id) return { screen: 'Book', params: { id: d.id } };
   if (d.link === 'category' && d.cat) return { screen: 'Tabs', params: { screen: 'Categories', params: { cat: d.cat } } };
+  if (d.link === 'ticket' && d.id) return { screen: 'Ticket', params: { id: d.id } };
   return undefined;
 }
+
+/** The bell row of a support reply: one per reply ("tm33"), the same id GET /me/notifications uses. */
+export const ticketNotifId = (mid: string) => `tm${mid}`;
 
 /** The bell row of a campaign: one per campaign ("c12"), so the push and the server's list never double up. */
 export const campaignNotifId = (cid: string) => `c${cid}`;

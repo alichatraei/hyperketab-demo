@@ -96,7 +96,7 @@ export default function OrderDetailScreen({ navigation, route }: ScreenProps<'Or
         <View style={{ gap: 10 }}>
           <Button title="خرید دوباره" icon="bag" variant="soft" onPress={again} />
           {canReturn ? <Button title="درخواست مرجوعی کتاب چاپی" variant="outline" onPress={() => setAsk(true)} /> : null}
-          <Button title="پشتیبانی این سفارش" variant="ghost" icon="chat" onPress={() => navigation.navigate('Support')} />
+          <Button title="تیکت پشتیبانی برای این سفارش" variant="ghost" icon="chat" onPress={() => navigation.navigate('NewTicket', { category: 'order', order: o.id })} />
         </View>
       </ScrollView>
       <Confirm visible={ask} onClose={() => setAsk(false)} title="مرجوع کردن سفارش" danger confirm="ثبت درخواست"

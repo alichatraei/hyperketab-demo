@@ -62,6 +62,16 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('review', fn (Request $r) => Limit::perMinute(5)->by('review:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
         RateLimiter::for('coupon', fn (Request $r) => Limit::perMinute(10)->by('coupon:'.($r->user()?->getAuthIdentifier() ?? $r->ip())));
+        // support tickets: a few new ones per customer, replies at chat speed; attachments by their signed URL
+        RateLimiter::for('ticket-open', fn (Request $r) => [
+            Limit::perHour(6)->by('ticket-open:'.($r->user()?->getAuthIdentifier() ?? $r->ip())),
+            Limit::perDay(15)->by('ticket-open-d:'.($r->user()?->getAuthIdentifier() ?? $r->ip())),
+        ]);
+        RateLimiter::for('ticket-reply', fn (Request $r) => [
+            Limit::perMinute(10)->by('ticket-reply:'.($r->user()?->getAuthIdentifier() ?? $r->ip())),
+            Limit::perHour(60)->by('ticket-reply-h:'.($r->user()?->getAuthIdentifier() ?? $r->ip())),
+        ]);
+        RateLimiter::for('ticket-file', fn (Request $r) => Limit::perMinute(60)->by('ticket-file:'.($r->query('signature') ?: $r->ip())));
         // signed audio streams: players send many Range requests (seek, buffering); keyed by the URL, not the IP (CGNAT)
         RateLimiter::for('audio-file', fn (Request $r) => Limit::perMinute(300)->by('audio:'.($r->query('signature') ?: $r->ip())));
     }

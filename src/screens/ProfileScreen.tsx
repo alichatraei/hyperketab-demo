@@ -15,7 +15,7 @@ type MenuItem = { icon: string; label: string; to: string; badge?: string; sub?:
 
 export default function ProfileScreen() {
   const nav = useNavigation<any>();
-  const { user, loggedIn, wallet, library, favorites, notifs, downloads, addresses, defaultAddress, settings, setSetting, signOut } = useStore();
+  const { user, loggedIn, wallet, library, favorites, notifs, downloads, addresses, defaultAddress, settings, setSetting, signOut, ticketUnread } = useStore();
   // the referral programme shows only when switched on in the admin panel (there is no live reward logic yet)
   const { invite } = useAppConfig();
   const [askLogout, setAskLogout] = useState(false);
@@ -89,7 +89,8 @@ export default function ProfileScreen() {
       { icon: 'download', label: 'دانلودهای آفلاین', to: 'Offline', sub: downloads.length ? `${fa(downloads.length)} کتاب روی این دستگاه` : undefined },
       ...(Platform.OS === 'web' && !isStandalone() ? [{ icon: 'iosshare', label: 'نصب وب‌اپ روی آیفون', to: 'Install' }] : []),
       ...(invite.enabled ? [{ icon: 'invite', label: 'دعوت از دوستان', to: 'Invite', badge: 'هدیه' }] : []),
-      { icon: 'chat', label: 'پشتیبانی', to: 'Support' },
+      { icon: 'chat', label: 'تیکت‌های پشتیبانی', to: 'Tickets', badge: ticketUnread ? fa(ticketUnread) : undefined, sub: ticketUnread ? 'پاسخ تازه از پشتیبانی' : undefined },
+      { icon: 'head', label: 'پشتیبانی', to: 'Support' },
       { icon: 'settings', label: 'تنظیمات', to: 'Settings' },
     ],
   ];

@@ -62,7 +62,8 @@ class AdminPagesTest extends TestCase
             'address' => ['title' => 'خانه', 'province' => 'تهران', 'city' => 'تهران', 'line' => 'خیابان ولیعصر', 'plaque' => '12', 'unit' => '4', 'postal' => '1435913411', 'receiver' => 'کیان رضایی', 'phone' => '09121234567'],
         ]);
         $this->payment = Payment::create(['customer_id' => $this->customer->id, 'kind' => 'topup', 'amount' => 200000, 'status' => 'paid', 'track_id' => '123', 'payload' => ['result' => 100]]);
-        $this->ticket = Ticket::create(['customer_id' => $this->customer->id, 'subject' => 'کتاب باز نمی‌شود', 'body' => 'سلام، کتاب بوف کور باز نمی‌شود.']);
+        $this->ticket = Ticket::create(['customer_id' => $this->customer->id, 'subject' => 'کتاب باز نمی‌شود', 'order_id' => $this->order->id, 'book_id' => $this->book->id, 'last_message_at' => now()]);
+        $this->ticket->messages()->create(['author' => 'customer', 'body' => 'سلام، کتاب بوف کور باز نمی‌شود.']);
     }
 
     public function test_super_admin_pages_render(): void
@@ -87,7 +88,7 @@ class AdminPagesTest extends TestCase
             '/admin/payments',
             "/admin/payments/{$this->payment->id}",
             '/admin/tickets',
-            "/admin/tickets/{$this->ticket->id}/edit",
+            "/admin/tickets/{$this->ticket->id}",
             '/admin/devices',
             '/admin/users',
             '/admin/packaging-tiers',
