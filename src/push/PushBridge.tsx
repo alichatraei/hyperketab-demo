@@ -8,8 +8,8 @@ import { useAppConfig } from '../api/config';
 import { colors } from '../theme';
 import { Button, Icon, Sheet, T, useToast } from '../components/ui';
 import { isStandalone } from '../web/install';
-import { campaignNotif, useStore } from '../state/store';
-import { campaignNotifId, configurePush, enablePush, listenPush, PushMessage, PushPermission, pushPermission, pushRoute, pushSupported, registerPush } from './index';
+import { campaignNotif, ticketNotif, useStore } from '../state/store';
+import { campaignNotifId, configurePush, enablePush, listenPush, PushMessage, PushPermission, pushPermission, pushRoute, pushSupported, registerPush, ticketNotifId } from './index';
 
 type Target = { screen: string; params?: any };
 
@@ -39,7 +39,7 @@ export const PUSH_DENIED = Platform.OS === 'web'
 
 export default function PushBridge({ ready, open }: { ready: boolean; open: (to: Target) => void }) {
   const store = useStore();
-  const { hydrated, loggedIn, settings, pushAsked, addNotif, markRead, setPushAsked } = store;
+  const { hydrated, loggedIn, settings, pushAsked, addNotif, markRead, setPushAsked, refreshTickets } = store;
   const userKey = store.user?.token;
   const toast = useToast();
   const [perm, readPerm] = usePushPermission(); // web: 'unsupported' until the server's key has loaded
@@ -60,16 +60,24 @@ export default function PushBridge({ ready, open }: { ready: boolean; open: (to:
   }, [ready, open]);
   useEffect(flush, [flush]);
 
-  const latest = useRef({ addNotif, markRead, flush, settings });
-  useEffect(() => { latest.current = { addNotif, markRead, flush, settings }; });
+  const latest = useRef({ addNotif, markRead, flush, settings, refreshTickets });
+  useEffect(() => { latest.current = { addNotif, markRead, flush, settings, refreshTickets }; });
   useEffect(() => listenPush({
     received: (m: PushMessage) => {
       const cid = m.data.cid;
       if (cid && m.title) latest.current.addNotif(campaignNotif({ cid, at: Date.now(), title: m.title, body: m.body, data: m.data, read: false }));
+      // a support reply: into the bell, and the tickets' badge (an open thread reloads when it changes)
+      if (m.data.link === 'ticket' && m.data.id) {
+        if (m.title) latest.current.addNotif(ticketNotif({ at: Date.now(), title: m.title, body: m.body, data: m.data, read: false }));
+        latest.current.refreshTickets();
+      }
     },
     opened: (m: PushMessage) => {
       const cid = m.data.cid;
-      if (cid) {
+      if (m.data.link === 'ticket' && m.data.id) {
+        if (m.title) latest.current.addNotif(ticketNotif({ at: Date.now(), title: m.title, body: m.body, data: m.data, read: true }));
+        else if (m.data.mid) latest.current.markRead(ticketNotifId(m.data.mid));
+      } else if (cid) {
         if (m.title) latest.current.addNotif(campaignNotif({ cid, at: Date.now(), title: m.title, body: m.body, data: m.data, read: true }));
         else latest.current.markRead(campaignNotifId(cid));
         api.inboxOpened(cid).catch(() => {});

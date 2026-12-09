@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { Book, COUPONS, Coupon, FormatKey } from '../data/books';
 import { DEFAULT_RULES, ShippingRules } from '../data/shipping';
 import { Category, deviceName, getDeviceId, platformName, toBook, toCategory, toTxn, unwrap, WalletTxn } from './live';
+import { mockTickets } from './mockTickets';
 
 type Extra = { api?: { base?: string; mock?: boolean } };
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
@@ -56,6 +57,41 @@ async function http<T>(method: Method, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/** POST multipart/form-data (a ticket message with its file). fetch sets the boundary itself. */
+async function httpForm<T>(path: string, form: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API.base + path, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'X-Device-Id': await getDeviceId(),
+        'X-Device-Name': encodeURIComponent(deviceName()),
+        'X-Platform': platformName(),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: form,
+    });
+  } catch {
+    throw new ApiError('ارسال انجام نشد؛ اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (token && (res.status === 401 || (res.status === 403 && (data as any)?.code === 'device_revoked'))) onUnauthorized?.();
+  if (res.status === 413) throw new ApiError('حجم فایل پیوست زیاد است.', 413);
+  if (!res.ok) throw new ApiError((data as any)?.message || 'خطایی رخ داد. دوباره تلاش کنید.', res.status);
+  return data as T;
+}
+
+/** a picked file as a form field: the web's File, or {uri, name, type} that React Native's fetch uploads */
+async function appendFile(form: FormData, file: PickedFile) {
+  if (Platform.OS === 'web') {
+    const blob: Blob = file.file ? file.file : await (await fetch(file.uri)).blob();
+    form.append('attachment', blob, file.name);
+  } else {
+    form.append('attachment', { uri: file.uri, name: file.name, type: file.mime } as any);
+  }
+}
+
 /** Called when the server rejects our token (signed out elsewhere, device removed) — the store signs out. */
 let onUnauthorized: (() => void) | null = null;
 export const setOnUnauthorized = (fn: (() => void) | null) => { onUnauthorized = fn; };
@@ -76,11 +112,34 @@ export type AppConfig = {
   push?: { webKey: string | null };
 };
 
-/** What a «پیام گروهی» push (and its row in the bell) carries: the campaign and where tapping it goes. */
-export type PushData = { cid?: string; link?: 'book' | 'category'; id?: string; cat?: string };
+/**
+ * What a push (and its row in the bell) carries: a «پیام گروهی» (cid) and where tapping it goes, or a support reply
+ * (link 'ticket', id = the ticket, mid = the reply).
+ */
+export type PushData = { cid?: string; link?: 'book' | 'category' | 'ticket'; id?: string; cat?: string; mid?: string };
 export type InboxItem = { id: string; at: number; title: string; body: string; data: PushData; opened: boolean };
 /** A browser's PushSubscription.toJSON() */
 export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** «تیکت‌های پشتیبانی»: the server's TicketResource (backend/app/Http/Resources/TicketResource.php). */
+export type TicketCategory = 'order' | 'payment' | 'reading' | 'account' | 'other';
+/** open: waiting for support · answered · waiting: support asked the customer something · closed */
+export type TicketStatus = 'open' | 'answered' | 'waiting' | 'closed';
+/** url: a signed link that works for an hour (fetch the ticket again for a new one) */
+export type TicketAttachment = { name: string; mime: string; size: number | null; image: boolean; url: string };
+/** seen: (the customer's own messages) support has opened the ticket since */
+export type TicketMessage = { id: string; from: 'customer' | 'staff'; body: string; at: number; seen: boolean; attachment: TicketAttachment | null };
+export type Ticket = {
+  id: string; subject: string; category: TicketCategory; status: TicketStatus; priority: 'low' | 'normal' | 'high';
+  at: number; lastAt: number; /** support replies not opened yet */ unread: number;
+  last: { from: 'customer' | 'staff'; text: string; at: number } | null;
+  /** order number (HK-…) */ order: string | null; book: { id: string; title: string } | null;
+  /** only from ticket(), openTicket(), replyTicket() and closeTicket() */ messages?: TicketMessage[];
+};
+export type TicketSummary = { unread: number; answered: number; open: number };
+/** A picked image or PDF (src/components/attachment.ts); web: `file` is the browser's File */
+export type PickedFile = { uri: string; name: string; mime: string; size?: number; file?: Blob };
+export type NewTicket = { subject: string; body: string; category: TicketCategory; order?: string | null; bookId?: string | null; file?: PickedFile | null };
 
 /** GET /home — what the admin placed on the home screen («صفحه اصلی اپ» in the panel); until = end of its schedule. */
 export type HomeLink = { type: 'book'; id: string } | { type: 'category'; id: string; name: string } | { type: 'url'; url: string } | null;
@@ -360,11 +419,50 @@ export const api = {
     await http('PUT', '/me/cart', { items: lines });
   },
 
-  /** POST /support/tickets */
-  async sendTicket(subject: string, body: string): Promise<{ id: string }> {
-    if (subject.trim().length < 3 || body.trim().length < 10) throw new ApiError('موضوع و متن پیام را کامل بنویسید.');
-    if (!API.mock) return http('POST', '/support/tickets', { subject, body });
-    await wait(700);
-    return { id: String(Math.floor(10000 + Math.random() * 89999)) };
+  /* ---------- «تیکت‌های پشتیبانی» (answered from both admin panels) ---------- */
+
+  /** GET /support/tickets — the latest activity first, without messages */
+  async tickets(): Promise<Ticket[]> {
+    if (API.mock) { await wait(300); return mockTickets.list(); }
+    return (await http<{ items: Ticket[] }>('GET', '/support/tickets')).items ?? [];
+  },
+  /** GET /support/tickets/{id} — with its messages; support's replies count as read from now */
+  async ticket(id: string): Promise<Ticket> {
+    if (API.mock) { await wait(250); return mockTickets.get(id); }
+    return (await http<{ ticket: Ticket }>('GET', `/support/tickets/${id}`)).ticket;
+  },
+  /** POST /support/tickets — a new ticket with its first message (and an optional image or PDF) */
+  async openTicket(t: NewTicket): Promise<Ticket> {
+    if (t.subject.trim().length < 3) throw new ApiError('موضوع تیکت را بنویسید.');
+    if (t.body.trim().length < 10) throw new ApiError('متن پیام را کامل‌تر بنویسید (دست‌کم ۱۰ حرف).');
+    if (API.mock) { await wait(700); return mockTickets.open(t); }
+    const fields: Record<string, string> = { subject: t.subject.trim(), body: t.body.trim(), category: t.category };
+    if (t.order) fields.order = t.order;
+    if (t.bookId && /^\d+$/.test(t.bookId)) fields.book_id = t.bookId;
+    if (!t.file) return (await http<{ ticket: Ticket }>('POST', '/support/tickets', fields)).ticket;
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    await appendFile(form, t.file);
+    return (await httpForm<{ ticket: Ticket }>('/support/tickets', form)).ticket;
+  },
+  /** POST /support/tickets/{id}/messages — text and/or a file; a closed ticket opens again */
+  async replyTicket(id: string, body: string, file?: PickedFile | null): Promise<Ticket> {
+    if (!body.trim() && !file) throw new ApiError('متن پیام را بنویسید یا فایلی پیوست کنید.');
+    if (API.mock) { await wait(500); return mockTickets.reply(id, body, file); }
+    if (!file) return (await http<{ ticket: Ticket }>('POST', `/support/tickets/${id}/messages`, { body: body.trim() })).ticket;
+    const form = new FormData();
+    if (body.trim()) form.append('body', body.trim());
+    await appendFile(form, file);
+    return (await httpForm<{ ticket: Ticket }>(`/support/tickets/${id}/messages`, form)).ticket;
+  },
+  /** POST /support/tickets/{id}/close */
+  async closeTicket(id: string): Promise<Ticket> {
+    if (API.mock) { await wait(400); return mockTickets.close(id); }
+    return (await http<{ ticket: Ticket }>('POST', `/support/tickets/${id}/close`)).ticket;
+  },
+  /** GET /support/summary — {unread} is the badge on «تیکت‌های پشتیبانی» */
+  async ticketSummary(): Promise<TicketSummary> {
+    if (API.mock) return mockTickets.summary();
+    return http('GET', '/support/summary');
   },
 };

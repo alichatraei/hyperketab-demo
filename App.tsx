@@ -42,6 +42,9 @@ import CouponsScreen from './src/screens/CouponsScreen';
 import WalletScreen from './src/screens/WalletScreen';
 import InviteScreen from './src/screens/InviteScreen';
 import SupportScreen from './src/screens/SupportScreen';
+import TicketsScreen from './src/screens/TicketsScreen';
+import NewTicketScreen from './src/screens/NewTicketScreen';
+import TicketScreen from './src/screens/TicketScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import EditProfileScreen from './src/screens/EditProfileScreen';
 
@@ -132,6 +135,8 @@ const linking: LinkingOptions<RootStack> = {
       PayResult: 'pay/result',
       Wallet: 'wallet',
       Install: 'install',
+      Tickets: 'support/tickets',
+      Ticket: 'support/tickets/:id',
     },
   },
 };
@@ -253,6 +258,9 @@ function Root() {
           <Stack.Screen name="Wallet" component={WalletScreen} />
           <Stack.Screen name="Invite" component={InviteScreen} />
           <Stack.Screen name="Support" component={SupportScreen} />
+          <Stack.Screen name="Tickets" component={TicketsScreen} />
+          <Stack.Screen name="NewTicket" component={NewTicketScreen} />
+          <Stack.Screen name="Ticket" component={TicketScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         </Stack.Navigator>

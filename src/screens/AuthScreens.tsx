@@ -9,6 +9,12 @@ import type { RootStack, ScreenProps } from '../navigation';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'خطایی رخ داد. دوباره تلاش کنید.');
 
+/** The stack after sign-in: the tab `next` belongs to (Checkout over the cart, support tickets over the profile), then `next`. */
+const afterSignIn = (next: keyof RootStack) => ({
+  index: 1,
+  routes: [{ name: 'Tabs' as const, params: { screen: next === 'Checkout' ? ('Cart' as const) : ('Profile' as const) } }, { name: next }],
+});
+
 /** After a successful sign-in, go back to where the user was heading (e.g. Checkout) or to the tabs. */
 function useFinish(navigation: any, next?: keyof RootStack) {
   const { signIn } = useStore();
@@ -22,7 +28,7 @@ function useFinish(navigation: any, next?: keyof RootStack) {
       navigation.reset({ index: 1, routes: [{ name: 'Tabs' }, { name: 'LinkPhone', params: { next } }] });
       return;
     }
-    if (next) navigation.reset({ index: 1, routes: [{ name: 'Tabs', params: { screen: 'Cart' } }, { name: next }] });
+    if (next) navigation.reset(afterSignIn(next));
     else navigation.reset({ index: 0, routes: [{ name: 'Tabs' }] });
   };
 }
@@ -242,7 +248,7 @@ export function LinkPhoneScreen({ navigation, route }: ScreenProps<'LinkPhone'>)
   }, [left]);
 
   const done = () => {
-    if (next) navigation.reset({ index: 1, routes: [{ name: 'Tabs', params: { screen: 'Cart' } }, { name: next }] });
+    if (next) navigation.reset(afterSignIn(next));
     else if (navigation.canGoBack()) navigation.goBack();
     else navigation.reset({ index: 0, routes: [{ name: 'Tabs' }] });
   };

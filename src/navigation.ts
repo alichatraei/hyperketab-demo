@@ -1,5 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { TicketCategory } from './api';
 
 export type Tabs = {
   Home: undefined;
@@ -38,6 +39,11 @@ export type RootStack = {
   Wallet: undefined;
   Invite: undefined;
   Support: undefined;
+  /** «تیکت‌های پشتیبانی»: the customer's conversations with support */
+  Tickets: undefined;
+  /** order: an order number to attach (from the order page); category: preselected */
+  NewTicket: { category?: TicketCategory; order?: string; bookId?: string } | undefined;
+  Ticket: { id: string };
   Settings: undefined;
   EditProfile: undefined;
 };
