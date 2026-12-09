@@ -30,8 +30,6 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .tool[aria-pressed="true"] { background: #FCEEEC; border-color: var(--red); color: var(--red); }
 .tool.dis { opacity: .45; }
 
-.pill { position: absolute; top: calc(env(safe-area-inset-top) + 62px); left: 50%; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 6px; background: rgba(31,31,36,.8); color: #fff; font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; white-space: nowrap; transition: opacity .6s; pointer-events: none; }
-.pill svg { width: 14px; height: 14px; }
 #viewport { flex: 1; overflow: auto; position: relative; -webkit-overflow-scrolling: touch; }
 #pages { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 44px 12px 24px; width: max-content; min-width: 100%; }
 .page { position: relative; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px -12px rgba(0,0,0,.25); touch-action: pan-x pan-y pinch-zoom; }
@@ -108,17 +106,7 @@ textarea:focus { border-color: var(--red); }
 .themes button.on { border: 2px solid var(--red); }
 .themes .lbl { font-size: 13px; font-weight: 700; width: 46px; }
 
-.sec { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: s; }
-.sec li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.9; }
-.sec li::before { counter-increment: s; content: counter(s, persian); width: 24px; height: 24px; flex: none; border-radius: 50%; background: #E6F4EC; color: #1E7A46; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
-.sec li.off::before { background: #FBF4EC; color: #A04A0A; }
-.sec b { display: block; font-size: 13.5px; }
-.sec .v { color: var(--t2); font-size: 12px; direction: ltr; unicode-bidi: plaintext; display: block; }
-.attack { background: var(--soft); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.attack h3, .limits h3 { margin: 0; font-size: 13.5px; font-weight: 800; }
-pre { margin: 0; font-size: 10.5px; line-height: 1.6; background: #1F1F24; color: #9FE3B4; padding: 10px; border-radius: 8px; overflow: hidden; white-space: pre-wrap; word-break: break-all; }
 .outline { height: 44px; border: 1.5px solid var(--ink); background: #fff; border-radius: 10px; font-size: 13.5px; font-weight: 700; }
-.limits ul { margin: 6px 0 0; padding-right: 18px; font-size: 12.5px; line-height: 2; color: #33343B; }
 
 #shield { position: fixed; inset: 0; z-index: 100; background: #1F1F24; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 32px; font-size: 13.5px; }
 #shield svg { width: 40px; height: 40px; }
@@ -127,19 +115,6 @@ pre { margin: 0; font-size: 10.5px; line-height: 1.6; background: #1F1F24; color
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 @media print { body * { display: none !important; } body::after { content: "چاپ این کتاب مجاز نیست"; display: block; font: 700 20px HK, sans-serif; text-align: center; padding: 40px; } }
-
-/* ---------- hold to read (touch web) ---------- */
-.hold #pages, .hold #tm-body { filter: blur(20px) saturate(.6); transition: filter .12s ease-out; }
-.hold.touching #pages, .hold.touching #tm-body { filter: none; transition-duration: .06s; }
-#veil { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(300px, calc(100vw - 48px)); z-index: 26;
-  display: none; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 20px 18px; border-radius: 20px;
-  background: rgba(28, 25, 23, .92); color: #fff; pointer-events: none; transition: opacity .12s ease-out; }
-#veil svg { width: 34px; height: 34px; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#veil b { font-size: 15px; }
-#veil span { font-size: 12.5px; color: #D6D3D1; line-height: 1.8; }
-.hold.ready #veil { display: flex; }
-.hold.touching #veil { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .hold #pages, .hold #tm-body, #veil { transition: none; } }
 
 /* ---------- web: the book (page by page from the server, turning right-to-left) ---------- */
 #pages.book { position: relative; flex-direction: row; justify-content: center; align-items: center; gap: 0; padding: 14px; min-height: 100%; perspective: 2400px; }
