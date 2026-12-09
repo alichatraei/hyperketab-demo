@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Linking, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Appear, PressScale } from '../components/motion';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -69,7 +70,7 @@ function BannerImage({ item, width, height, radius, go }: { item: HomeSlide; wid
   return (
     <PressScale scaleTo={0.985} disabled={!item.link} accessibilityRole={item.link ? 'link' : 'image'} accessibilityLabel={label} onPress={() => go(item.link)}
       style={({ pressed }) => ({ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.soft, borderWidth: isDark ? 1 : 0, borderColor: colors.border, opacity: pressed ? 0.92 : 1 })}>
-      <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
+      <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" accessibilityIgnoresInvertColors />
     </PressScale>
   );
 }
@@ -139,7 +140,9 @@ export default function HomeScreen() {
   const [filter, setFilter] = useState<'all' | FormatKey>('all');
   const fit = (list: Book[]) => list.filter((b) => filter === 'all' || b.formats.some((f) => f.key === filter));
   const open = (id: string) => nav.navigate('Book', { id });
-  const cats = (p: object) => nav.navigate('Tabs', { screen: 'Categories', params: { ...p, fmt: filter === 'all' ? undefined : filter } });
+  // opened from here: Categories shows a back button to Home
+  const toCats = (p: object) => nav.navigate('Tabs', { screen: 'Categories', params: { ...p, from: 'home' } });
+  const cats = (p: object) => toCats({ ...p, fmt: filter === 'all' ? undefined : filter });
   const unread = notifs.filter((n) => !n.read).length;
   const home = useHome();
   const W = Math.min(width, 560) - 32;
@@ -189,11 +192,11 @@ export default function HomeScreen() {
   const printBooks = API.mock ? [byId('3'), byId('13'), byId('15')] : sortBooks(BOOKS.filter((b) => b.formats.some((f) => f.key === 'print')), 'popular').slice(0, 3);
   const sale = discounted();
   const slides: Slide[] = [
-    ...(sale.length ? [{ key: 'sale', bg: '#1C1917', kicker: API.mock ? 'جشنواره پاییزی' : 'تخفیف‌ها', title: API.mock ? 'تا ۴۰٪ تخفیف\nکتاب‌های الکترونیک' : 'کتاب‌های\nتخفیف‌دار', cta: 'مشاهده تخفیف‌ها', books: sale.slice(0, 3), onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: API.mock ? { discount: true, fmt: 'ebook' } : { discount: true } }) }] : []),
+    ...(sale.length ? [{ key: 'sale', bg: '#1C1917', kicker: API.mock ? 'جشنواره پاییزی' : 'تخفیف‌ها', title: API.mock ? 'تا ۴۰٪ تخفیف\nکتاب‌های الکترونیک' : 'کتاب‌های\nتخفیف‌دار', cta: 'مشاهده تخفیف‌ها', books: sale.slice(0, 3), onPress: () => toCats(API.mock ? { discount: true, fmt: 'ebook' } : { discount: true }) }] : []),
     API.mock
       ? { key: 'audio', bg: '#2E2250', kicker: 'کتاب صوتی · کد AUDIO20', title: '۲۰٪ تخفیف همه\nکتاب‌های صوتی', cta: 'دریافت کد', books: [byId('9'), byId('6'), byId('14')], square: true, onPress: () => nav.navigate('Coupons') }
-      : { key: 'audio', bg: '#2E2250', kicker: 'کتاب صوتی', title: 'با صدای راویان\nحرفه‌ای بشنوید', cta: 'کتاب‌های صوتی', books: audioBooks.slice(0, 3), square: true, onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: { fmt: 'audio' } }) },
-    { key: 'ship', bg: '#5A2E1B', kicker: 'کتاب چاپی', title: shipTitle, cta: 'کتاب‌های چاپی', books: printBooks, onPress: () => nav.navigate('Tabs', { screen: 'Categories', params: { fmt: 'print' } }) },
+      : { key: 'audio', bg: '#2E2250', kicker: 'کتاب صوتی', title: 'با صدای راویان\nحرفه‌ای بشنوید', cta: 'کتاب‌های صوتی', books: audioBooks.slice(0, 3), square: true, onPress: () => toCats({ fmt: 'audio' }) },
+    { key: 'ship', bg: '#5A2E1B', kicker: 'کتاب چاپی', title: shipTitle, cta: 'کتاب‌های چاپی', books: printBooks, onPress: () => toCats({ fmt: 'print' }) },
   ].filter((x) => x.books.length > 0);
   // the admin's slider replaces the built-in slides
   const adminSlides = home.slider.filter((sl) => linkOk(sl.link));

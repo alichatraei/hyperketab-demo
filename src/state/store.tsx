@@ -31,7 +31,7 @@ export type Download = { bookId: string; format: 'ebook' | 'audio'; mb: number; 
 export type Device = { id: string; name: string; at: number; current?: boolean };
 export type Bookmark = { id: string; bookId: string; sec: number; at: number };
 export type MyReview = { bookId: string; stars: number; text: string; at: number };
-export type Settings = { dark: boolean; push: boolean; newsletter: boolean; wifiOnly: boolean; autoNext: boolean };
+export type Settings = { dark: boolean; push: boolean; newsletter: boolean; autoNext: boolean };
 export type User = ApiUser & { token: string };
 
 type Persisted = {
@@ -142,7 +142,7 @@ function seed(): Persisted {
     bookmarks: [],
     myReviews: [],
     searches: ['ملت عشق', 'دولت‌آبادی'],
-    settings: { dark: false, push: true, newsletter: false, wifiOnly: true, autoNext: true },
+    settings: { dark: false, push: true, newsletter: false, autoNext: true },
     invited: 1,
     pushAsked: 0,
   };

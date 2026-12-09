@@ -2,7 +2,8 @@
 // typographic cover — deterministic per book id (same book → same cover on every device), drawn with
 // vectors so it stays crisp from a 40 px thumbnail to the 260 px player artwork.
 import React from 'react';
-import { Image, Text, TextProps, View } from 'react-native';
+import { Text, TextProps, View } from 'react-native';
+import { Image } from 'expo-image';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { family } from '../theme';
 import { Book, COVER } from '../data/books';
@@ -112,12 +113,13 @@ export function GeneratedCover({ book, width, square }: { book: Book; width: num
   );
 }
 
-/** Real cover art when we have it (server URL, or the bundled sample for book 1), designed cover otherwise. */
+/** Real cover art when we have it (server URL, or the bundled sample for book 1), designed cover otherwise.
+ *  Android/iOS: expo-image keeps it in memory and on disk, so a cover downloads once. Web: public/sw.js caches it. */
 export function CoverArt({ book, width, square }: { book: Book; width: number; square?: boolean }) {
   const [failed, setFailed] = React.useState(false);
   const src = book.cover && !failed ? { uri: book.cover } : API.mock && !book.cover && book.id === '1' ? COVER : null;
   if (src) {
-    return <Image source={src} onError={() => setFailed(true)} style={{ width, height: square ? width : width * 1.5 }} resizeMode="cover" accessibilityIgnoresInvertColors />;
+    return <Image source={src} onError={() => setFailed(true)} style={{ width, height: square ? width : width * 1.5 }} contentFit="cover" cachePolicy="memory-disk" accessibilityIgnoresInvertColors />;
   }
   return <GeneratedCover book={book} width={width} square={square} />;
 }
