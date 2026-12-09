@@ -169,8 +169,6 @@ async function open() {
   goTo(Math.min(START_PAGE, state.count));
   updateCurrent();
   post({ type: 'hk-reader-ready', pages: state.count });
-  renderSec();
-  setTimeout(() => { $('pill').style.opacity = 0; }, 3500);
 }
 
 /* ---------------- pages ---------------- */
@@ -287,18 +285,23 @@ async function renderPage(p) {
   drawHl(p);
 }
 
-/* Burned into the pixels: every screenshot or photo of the screen carries the buyer's identity. */
+/* Burned into the pixels: every screenshot or photo of the screen carries the buyer's identity.
+   Three times down the page (upper, middle, lower): enough to mark any crop, few enough not to disturb reading. */
 function watermark(ctx, w, h, k) {
   const L = state.lic;
   const line = `${L.userId} · ${L.phone} · هایپر کتاب`;
   ctx.save();
-  ctx.globalAlpha = 0.075;
+  ctx.globalAlpha = 0.08;
   ctx.fillStyle = '#1F1F24';
   ctx.font = `700 ${13 * k}px HK, sans-serif`;
-  ctx.translate(w / 2, h / 2);
-  ctx.rotate(-28 * Math.PI / 180);
-  const stepX = ctx.measureText(line).width + 60 * k, stepY = 70 * k;
-  for (let y = -h; y < h; y += stepY) for (let x = -w * 1.2; x < w * 1.2; x += stepX) ctx.fillText(line, x + ((y / stepY) % 2) * stepX / 2, y);
+  ctx.textAlign = 'center';
+  for (const at of [0.22, 0.5, 0.78]) {
+    ctx.save();
+    ctx.translate(w / 2, h * at);
+    ctx.rotate(-28 * Math.PI / 180);
+    ctx.fillText(line, 0, 0);
+    ctx.restore();
+  }
   ctx.restore();
   ctx.save();
   ctx.globalAlpha = 0.38;
@@ -465,7 +468,6 @@ $('t-hl').onclick = () => {
 };
 function openSheet(id) { closeMenu(); document.querySelectorAll('.sheet').forEach((s) => (s.hidden = s.id !== id)); }
 $('btn-notes').onclick = () => { renderNotes(); openSheet('notes-panel'); };
-$('btn-sec').onclick = () => { renderSec(); openSheet('sec-panel'); };
 document.querySelectorAll('.close-sheet').forEach((b) => (b.onclick = () => (b.closest('.sheet').hidden = true)));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -542,47 +544,6 @@ window.addEventListener('pageshow', () => shield(false)); // back/forward cache:
 window.addEventListener('beforeprint', () => { state.blocked++; shield(true, 'چاپ این کتاب مجاز نیست'); });
 window.addEventListener('afterprint', () => shield(false));
 
-/* ---------------- security panel ---------------- */
-function renderSec() {
-  const L = state.lic || {}, S = state.sec;
-  const kb = (n) => fa(((n || 0) / 1024).toFixed(1).replace('.', '٫')) + ' KB';
-  if (state.paged) { renderSecPaged(L, S, kb); return; }
-  const items = [
-    ['فایل کتاب رمزنگاری‌شده تحویل می‌شود', `AES-256-GCM · ${kb(S.cipherBytes)} · شناسه کتاب به‌عنوان AAD به رمز گره خورده`],
-    ['کلید فقط با مجوز معتبر داده می‌شود', `کاربر ${L.userId} · ${L.device} · دستگاه ${fa(L.devicesUsed)} از ${fa(L.devicesMax)} · اعتبار تا ${L.expiresAt ? new Date(L.expiresAt).toLocaleDateString('fa-IR') : '—'}`],
-    ['کلید قابل خواندن نیست', `CryptoKey با extractable = ${String(S.extractable)}؛ اسکریپت می‌تواند با آن رمزگشایی کند ولی خود کلید را نمی‌تواند بیرون بکشد`],
-    ['رمزگشایی فقط در حافظه', `${fa(S.decryptMs ?? '—')} میلی‌ثانیه · PDF اصلی (${kb(S.plainBytes)}) هیچ‌وقت روی دیسک یا کش ذخیره نمی‌شود`],
-    ['ذخیره آفلاین فقط به‌صورت رمزشده', SAMPLE ? 'نسخه نمونه برای مطالعه آفلاین ذخیره نمی‌شود' : state.cached ? 'متن رمزشده + کلید غیرقابل‌خروج در IndexedDB ذخیره شد' : 'این مرورگر اجازه ذخیره نداد؛ هر بار آنلاین باز می‌شود'],
-    ['صفحه‌ها روی canvas رسم می‌شوند', 'لایه متنی در صفحه نیست؛ انتخاب، کپی و جستجوی مرورگر روی متن کار نمی‌کند'],
-    ['واترمارک در خود پیکسل‌ها', `«${L.userId} · ${L.phone}» به‌صورت مورب و کد سفارش ${L.orderId} پایین هر صفحه؛ هر اسکرین‌شات یا عکس، صاحب نسخه را نشان می‌دهد`],
-    ['میانبرهای کپی، چاپ و ذخیره بسته‌اند', `راست‌کلیک، Ctrl/⌘+C/S/P، کشیدن و چاپ · ${fa(state.blocked)} تلاش مسدود شد`],
-    ['پنهان شدن در پس‌زمینه', 'وقتی اپ به پس‌زمینه می‌رود یا چاپ شروع می‌شود، محتوا با پرده پوشانده می‌شود'],
-    NATIVE
-      ? ['محافظت سیستم‌عامل (اپ native)', 'اندروید: FLAG_SECURE (اسکرین‌شات، ضبط و Cast سیاه می‌شود) · iOS: لایه امن + تشخیص ضبط صفحه']
-      : ['محافظت سیستم‌عامل', 'در وب و PWA در دسترس نیست؛ در اپ اندروید و iOS با react-native-capture-protection فعال می‌شود', 'off'],
-  ];
-  $('sec-list').innerHTML = items.map(([t, v, off]) => `<li class="${off ? 'off' : ''}"><span><b>${t}</b><span class="v">${escapeHtml(String(v))}</span></span></li>`).join('');
-  $('hex').textContent = (S.hex || '').toUpperCase() + ' …';
-  $('limits').innerHTML = [
-    'روی وب و آیفون (PWA) هیچ راهی برای جلوگیری از اسکرین‌شات وجود ندارد؛ واترمارک فقط نشتی را قابل ردگیری می‌کند.',
-    'کسی که مهارت فنی دارد می‌تواند با DevTools از canvas تصویر بگیرد. هدف، سخت و قابل ردگیری کردن کپی است، نه غیرممکن کردن آن.',
-    'عکس گرفتن با یک گوشی دیگر را هیچ سیستمی نمی‌تواند متوقف کند.',
-    FROM_HOST
-      ? 'کلید از سرور هایپر کتاب، فقط برای مالک کتاب، با تاریخ انقضا و گره‌خورده به این دستگاه صادر شده است.'
-      : 'در این نسخه نمایشی، مجوز یک فایل ثابت است؛ در نسخه واقعی کلید از سرور، فقط برای مالک کتاب، کوتاه‌مدت و گره‌خورده به دستگاه صادر می‌شود.',
-  ].map((x) => `<li>${x}</li>`).join('');
-}
-$('try-open').onclick = async () => {
-  const out = $('try-result');
-  try {
-    const env = await getEnvelope();
-    await pdfjs.getDocument({ data: b64ToBytes(env.data), isEvalSupported: false }).promise;
-    out.textContent = 'باز شد (نباید این اتفاق بیفتد!)';
-  } catch (e) {
-    out.textContent = 'نتیجه: pdf.js نمی‌تواند فایل را باز کند — «' + (e && e.name ? e.name : 'InvalidPDF') + '». بدون کلید، این فایل فقط داده تصادفی است.';
-  }
-};
-
 /* ---------------- web: page by page, as a book ---------------- */
 // The web app never gets a key or the book's file. The host fetches one page at a time from the server
 // (GET /pages/{book}/{n}): a vector PDF of its own, stamped with the reader's account id and phone across the page
@@ -602,7 +563,6 @@ async function openPaged(lic) {
   book.worker = new pdfjs.PDFWorker();
   document.body.classList.add('paged');
   $('t-text').hidden = true; // the text is not sent as text: only the stamped pages
-  $('pill').lastChild.textContent = 'نسخه محافظت‌شده · هر صفحه با شماره شما';
   $('loading-text').textContent = 'دریافت صفحه‌ها…';
   await document.fonts.load('700 14px HK').catch(() => {});
 
@@ -615,8 +575,6 @@ async function openPaged(lic) {
   await show(spreadOf(start), 0, true);
   document.body.classList.add('ready');
   post({ type: 'hk-reader-ready', pages: state.count });
-  renderSec();
-  setTimeout(() => { $('pill').style.opacity = 0; }, 3500);
 }
 
 /* the book's spreads: 0 = [1], k = [2k, 2k+1] with two pages side by side; k = [k+1] with one */
@@ -867,44 +825,6 @@ function bindBookGestures() {
     else if (k === 'Home') show(0, -1);
     else if (k === 'End') show(lastSpread(), 1);
   });
-}
-
-function renderSecPaged(L, S, kb) {
-  const items = [
-    ['کتاب صفحه‌به‌صفحه از سرور می‌آید', `فایل کامل کتاب و کلید آن هیچ‌وقت به مرورگر داده نمی‌شود · ${fa(S.fetched || 0)} صفحه تا الان (${kb(S.bytes)})`],
-    ['شماره شما روی خود صفحه است', `سرور روی هر صفحه «${L.userId} · ${L.phone}» را مورب و شماره سفارش ${L.orderId || '—'} را پایین صفحه چاپ می‌کند؛ هر صفحه‌ای که ذخیره یا عکس گرفته شود، صاحب نسخه را نشان می‌دهد`],
-    ['فقط برای صاحب کتاب، روی دستگاه ثبت‌شده', `کاربر ${L.userId} · ${L.device} · دستگاه ${fa(L.devicesUsed)} از ${fa(L.devicesMax)}`],
-    ['چیزی در مرورگر ذخیره نمی‌شود', 'صفحه‌ها فقط در حافظه همین صفحه هستند؛ برای خواندن آفلاین، اپ اندروید هایپر کتاب را نصب کنید'],
-    ['صفحه‌ها روی canvas رسم می‌شوند', 'لایه متنی در صفحه نیست؛ انتخاب، کپی و جستجوی مرورگر روی متن کار نمی‌کند'],
-    ['میانبرهای کپی، چاپ و ذخیره بسته‌اند', `راست‌کلیک، Ctrl/⌘+C/S/P، کشیدن و چاپ · ${fa(state.blocked)} تلاش مسدود شد`],
-    ['پنهان شدن در پس‌زمینه', 'وقتی صفحه به پس‌زمینه می‌رود یا چاپ شروع می‌شود، محتوا با پرده پوشانده می‌شود'],
-    ['محافظت سیستم‌عامل', 'در مرورگر در دسترس نیست؛ در اپ اندروید اسکرین‌شات و ضبط صفحه سیاه می‌شود', 'off'],
-  ];
-  $('sec-list').innerHTML = items.map(([t, v, off]) => `<li class="${off ? 'off' : ''}"><span><b>${t}</b><span class="v">${escapeHtml(String(v))}</span></span></li>`).join('');
-  document.querySelector('#sec-panel .attack').hidden = true;
-  $('limits').innerHTML = [
-    'در مرورگر هیچ راهی برای جلوگیری کامل از اسکرین‌شات یا ذخیره وجود ندارد؛ کسی که مهارت فنی دارد می‌تواند صفحه‌ها را یکی‌یکی از ابزار توسعه‌دهنده ذخیره کند — ولی هر صفحه شماره خریدار را در خود دارد.',
-    'عکس گرفتن با یک گوشی دیگر را هیچ سیستمی نمی‌تواند متوقف کند.',
-    'برای جلوگیری از بیرون کشیدن کل کتاب، تعداد صفحه‌هایی که در هر دقیقه و ساعت دریافت می‌شود محدود است.',
-  ].map((x) => `<li>${x}</li>`).join('');
-}
-
-/* ---------------- hold to read (touch browsers / home-screen web app) ---------------- */
-// Browsers give web pages no way to block or detect screenshots (iOS Safari least of all). On touch devices
-// the pages therefore stay veiled unless a finger rests on the screen: the usual screenshot and recording
-// gestures need the hands elsewhere, so they capture only the veil. The native apps use real OS protection
-// instead (FLAG_SECURE / secure layer), so this is off there.
-const HOLD = !NATIVE && !!window.matchMedia && matchMedia('(pointer: coarse)').matches;
-if (HOLD) {
-  document.body.classList.add('hold');
-  const veil = document.createElement('div');
-  veil.id = 'veil';
-  veil.setAttribute('role', 'note');
-  veil.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 11.5V5.8a1.6 1.6 0 0 1 3.2 0v5.2m0-1.4a1.6 1.6 0 0 1 3.2 0v1.6m0-.4a1.6 1.6 0 0 1 3.2 0v4.4a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.9-2.5l-2.6-3.7a1.6 1.6 0 0 1 2.5-2l1.4 1.6"/></svg><b>برای خواندن، انگشتتان را روی صفحه نگه دارید</b><span>متن کتاب فقط هنگام لمس نمایش داده می‌شود؛ این کار از کپی با اسکرین‌شات جلوگیری می‌کند.</span>';
-  document.body.appendChild(veil);
-  const sync = (e) => document.body.classList.toggle('touching', e.touches.length > 0);
-  for (const ev of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(ev, sync, { passive: true });
-  window.addEventListener('blur', () => document.body.classList.remove('touching'));
 }
 
 if (!hasHost()) {
