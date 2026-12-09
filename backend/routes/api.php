@@ -77,7 +77,13 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
         Route::get('wallet', [WalletController::class, 'show'])->name('wallet');
         Route::post('wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');
 
-        Route::post('support/tickets', [SupportController::class, 'store'])->name('support.tickets');
+        // «تیکت‌های پشتیبانی» (answered in both panels); a message may carry one image or PDF (multipart)
+        Route::get('support/tickets', [SupportController::class, 'index'])->name('support.tickets.index');
+        Route::post('support/tickets', [SupportController::class, 'store'])->middleware('throttle:ticket-open')->name('support.tickets');
+        Route::get('support/summary', [SupportController::class, 'summary'])->name('support.summary');
+        Route::get('support/tickets/{ticket}', [SupportController::class, 'show'])->whereNumber('ticket')->name('support.tickets.show');
+        Route::post('support/tickets/{ticket}/messages', [SupportController::class, 'reply'])->whereNumber('ticket')->middleware('throttle:ticket-reply')->name('support.tickets.reply');
+        Route::post('support/tickets/{ticket}/close', [SupportController::class, 'close'])->whereNumber('ticket')->name('support.tickets.close');
 
         // push notifications and the bell («پیام‌های گروهی» in /admin)
         Route::put('push/token', [PushController::class, 'store'])->middleware('throttle:30,1')->name('push.token');
@@ -95,4 +101,10 @@ Route::prefix('v1')->name('api.')->middleware('throttle:api')->group(function ()
 Route::prefix('v1')->middleware(['signed:relative', 'throttle:audio-file'])->group(function () {
     Route::get('audio-files/{chapter}', [AudioController::class, 'chapter'])->whereNumber('chapter')->name('audio.chapter');
     Route::get('audio-sample/{format}', [AudioController::class, 'sample'])->whereNumber('format')->name('audio.sample');
+});
+
+// Ticket attachments (images in the app's thread and the panels, PDFs opened in the browser): signed, short-lived URLs
+// handed only to the ticket's owner (GET /support/tickets/{id}) and to staff (the panels' ticket page).
+Route::prefix('v1')->name('api.')->middleware(['signed:relative', 'throttle:ticket-file'])->group(function () {
+    Route::get('support-files/{message}', [SupportController::class, 'attachment'])->whereNumber('message')->name('support.file');
 });

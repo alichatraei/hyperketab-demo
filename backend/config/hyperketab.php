@@ -102,6 +102,15 @@ return [
         'budget' => 45,                                          // seconds one cron run may spend (cron runs every minute)
     ],
 
+    // «تیکت‌های پشتیبانی» (App\Services\Tickets): conversations with app customers in both panels
+    'tickets' => [
+        'disk' => env('HK_PRIVATE_DISK', 'local'),               // attachments: private, served through signed URLs only
+        'max_kb' => 4096,                                        // one image (jpg, png, webp) or PDF per message
+        'max_open' => 5,                                         // tickets a customer may have open at once
+        'link_minutes' => 60,                                    // how long an attachment's signed URL works
+        'inbox_days' => 30,                                      // how long a staff reply stays in the app's bell
+    ],
+
     'auth' => [
         // POST /auth/register (e-mail + password signup). Off: the e-mail is not verified, so new app accounts
         // sign up with a mobile number (OTP). Existing website users can still sign in with e-mail + password.

@@ -7,7 +7,6 @@ use App\Filament\Admin\Pages\ShippingPreview;
 use App\Filament\Admin\Resources\Customers\Pages\ViewCustomer;
 use App\Filament\Admin\Resources\Customers\RelationManagers\DevicesRelationManager;
 use App\Filament\Admin\Resources\Customers\RelationManagers\OrdersRelationManager;
-use App\Filament\Admin\Resources\Tickets\Pages\EditTicket;
 use App\Filament\Admin\Widgets\LatestOrders;
 use App\Filament\Admin\Widgets\StoreOverview;
 use App\Filament\Content\Widgets\CatalogOverview;
@@ -21,7 +20,6 @@ use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Order;
 use App\Models\Payment;
-use App\Models\Ticket;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -154,19 +152,6 @@ class PanelComponentsTest extends TestCase
             ->callTableAction('revoke', $device);
 
         $this->assertNotNull($device->fresh()->revoked_at);
-    }
-
-    public function test_answering_a_ticket_marks_it_answered(): void
-    {
-        $ticket = Ticket::create(['customer_id' => $this->customer->id, 'subject' => 'سؤال', 'body' => 'متن']);
-
-        Livewire::test(EditTicket::class, ['record' => $ticket->getRouteKey()])
-            ->fillForm(['answer' => 'پاسخ پشتیبانی'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $this->assertSame('answered', $ticket->fresh()->status);
-        $this->assertSame('پاسخ پشتیبانی', $ticket->fresh()->answer);
     }
 
     public function test_shipping_preview_uses_the_calculator(): void

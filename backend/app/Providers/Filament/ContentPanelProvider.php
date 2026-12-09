@@ -12,7 +12,8 @@ use Filament\Widgets\AccountWidget;
 
 /**
  * «مدیریت محتوا» — /content, role = super or content (User::canAccessPanel).
- * Only the catalogue: books, their formats & files, audio chapters, categories.
+ * The catalogue (books, their formats & files, audio chapters, categories, reviews), the app's home screen and the
+ * customers' support tickets.
  */
 class ContentPanelProvider extends PanelProvider
 {
@@ -26,6 +27,7 @@ class ContentPanelProvider extends PanelProvider
             ->navigationGroups([
                 Nav::CATALOG,
                 Nav::HOME,
+                Nav::SUPPORT,
             ])
             ->discoverResources(in: app_path('Filament/Shared/Resources'), for: 'App\Filament\Shared\Resources')
             ->pages([
