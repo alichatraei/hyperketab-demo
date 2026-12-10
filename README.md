@@ -38,7 +38,7 @@ bash scripts/build-android-release.sh --aab      # AAB برای گوگل‌پل�
 **لینک دانلود مستقیم:** فایل را در DirectAdmin → File Manager در پوشه `domains/api.hyperketab.com/hkapi/public/downloads/`
 آپلود کنید (دکمه «Upload Files» فرم آپلود در سمت راست صفحه است)؛ نشانی آن می‌شود
 `https://api.hyperketab.com/downloads/hyperketab-<version>-<versionCode>.apk` — مثلاً نسخه فعلی:
-https://api.hyperketab.com/downloads/hyperketab-1.0.2-3.apk
+https://api.hyperketab.com/downloads/hyperketab-1.0.5-6.apk
 
 **کلید امضا (خیلی مهم):**
 - کلید اختصاصی: `~/hyperketab-keys/hyperketab-release.jks` (alias: `hyperketab`، RSA 4096، اعتبار ۱۰٬۰۰۰ روز).
