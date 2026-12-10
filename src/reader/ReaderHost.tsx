@@ -39,6 +39,9 @@ const LOCAL = !!BUNDLED && READER_URL.startsWith(BUNDLED);
 // only our own `hk` folder — never other files on the device.
 const READER_ORIGIN = LOCAL ? BUNDLED.slice(0, -1) : (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(READER_URL) || [READER_URL])[0];
 const fromReader = (url?: string) => !!url && (url === READER_ORIGIN || url.startsWith(READER_ORIGIN + '/'));
+// A message carries its page's address on iOS but only its origin on Android, and a file:// page (the bundled reader)
+// has no origin: it arrives as the string "null". Navigation is locked to our `hk` folder, so such a page is ours.
+const sentByReader = (url?: string) => fromReader(url) || (LOCAL && (url === 'null' || url === 'file://'));
 
 export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onBuy, onReady }: ReaderHostProps) {
   // startPage is only the initial position: progress updates must not change the uri (that would reload the book)
@@ -47,7 +50,7 @@ export function ReaderHost({ bookId, startPage, sample, onClose, onProgress, onB
   const web = useRef<React.ComponentRef<typeof WebView>>(null);
 
   const onMessage = (e: WebViewMessageEvent) => {
-    if (e.nativeEvent.url && !fromReader(e.nativeEvent.url)) return;
+    if (e.nativeEvent.url && !sentByReader(e.nativeEvent.url)) return;
     try {
       handleReaderMessage(JSON.parse(e.nativeEvent.data), {
         onClose, onProgress, onBuy, onReady,
