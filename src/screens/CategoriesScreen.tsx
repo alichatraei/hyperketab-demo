@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -34,11 +34,16 @@ export default function CategoriesScreen() {
   const fmts = ['همه', ...catalogFormats().map((k) => KEY_FMT[k])];
   const colW = (Math.min(useWindowDimensions().width, 900) - 48) / 2;
 
+  // Opened from Home: a back button to Home. Opened from the bottom tab (or Book, Search, a push…): none, as before.
+  const [fromHome, setFromHome] = useState(p?.from === 'home');
+  useEffect(() => nav.addListener('tabPress', () => setFromHome(false)), [nav]);
+
   // Another screen deep-linked into this tab with new params (home banners, category tiles, search…):
   // reset the filters to match, during render (no effect → no extra paint with stale filters).
   const [seen, setSeen] = useState(p);
   if (p !== seen) {
     setSeen(p);
+    setFromHome(p?.from === 'home');
     if (p) {
       setCat(p.cat ?? 'همه');
       setFmt(p.fmt ? KEY_FMT[p.fmt] : 'همه');
@@ -64,7 +69,10 @@ export default function CategoriesScreen() {
   return (
     <SafeAreaView style={s.screen} edges={['top']}>
       <View style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 }]}>
-        <T w="extrabold" size={26} accessibilityRole="header">دسته‌بندی‌ها</T>
+        <View style={[s.row, { gap: 2 }]}>
+          {fromHome ? <View style={{ marginStart: -10 }}><IconButton name="cr" label="بازگشت به خانه" iconSize={24} onPress={() => nav.navigate('Home')} /></View> : null}
+          <T w="extrabold" size={26} accessibilityRole="header">دسته‌بندی‌ها</T>
+        </View>
         <IconButton name="search" label="جستجو" onPress={() => nav.navigate('Search')} />
       </View>
       <FlatList

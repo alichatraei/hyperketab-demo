@@ -25,8 +25,7 @@ const GROUPS: { title: string; rows: ToggleRow[] }[] = [
     { k: 'push', icon: 'bell', label: 'اعلان‌های فوری', sub: 'وضعیت سفارش، کتاب‌های تازه و تخفیف‌ها' },
     { k: 'newsletter', icon: 'chat', label: 'خبرنامه ایمیلی', sub: 'معرفی کتاب‌های هفته' },
   ] },
-  { title: 'دانلود و پخش', rows: [
-    { k: 'wifiOnly', icon: 'download', label: 'دانلود فقط با Wi‑Fi', sub: 'برای صرفه‌جویی در اینترنت همراه' },
+  { title: 'پخش', rows: [
     { k: 'autoNext', icon: 'play', label: 'پخش خودکار فصل بعد', sub: 'در کتاب‌های صوتی' },
   ] },
 ];

@@ -4,7 +4,8 @@ import type { TicketCategory } from './api';
 
 export type Tabs = {
   Home: undefined;
-  Categories: { cat?: string; fmt?: 'ebook' | 'audio' | 'print'; discount?: boolean; sort?: string } | undefined;
+  /** from: 'home' when Home opened it (its «مشاهده همه», tiles, banners): the navbar then shows a back button */
+  Categories: { cat?: string; fmt?: 'ebook' | 'audio' | 'print'; discount?: boolean; sort?: string; from?: 'home' } | undefined;
   Library: undefined;
   Cart: undefined;
   Profile: undefined;
