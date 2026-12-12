@@ -116,7 +116,6 @@ jobs:
           $el = Start-Process node -ArgumentList 'node_modules\electron\cli.js', '.', '--remote-debugging-port=9222' -PassThru -RedirectStandardOutput electron.log -RedirectStandardError electron.err
           Start-Sleep 30
           node test/smoke.mjs page; if ($LASTEXITCODE) { throw 'page check failed' }
-          node test/smoke.mjs popup; if ($LASTEXITCODE) { throw 'popup check failed' }
           $open = Shot 'demo-app'; $a0 = Affinity electron
           node test/smoke.mjs secure-on
           $hidden = Shot 'demo-app-protected'; $a1 = Affinity electron
@@ -124,6 +123,11 @@ jobs:
           $back = Shot 'demo-app-after'; $a2 = Affinity electron
           "white share: open $open, protected $hidden, after $back"
           "window display affinity: open $a0, protected $a1, after $a2"
+          # last: a link to another site goes to the default browser (Edge here), never a window inside the app
+          node test/smoke.mjs popup; if ($LASTEXITCODE) { throw 'popup check failed' }
+          Start-Sleep 5
+          "default browser opened: $([bool](Get-Process msedge -ErrorAction SilentlyContinue))"
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
           Get-Content electron.log
           Stop-Process -Id $el.Id -Force -ErrorAction SilentlyContinue; Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
