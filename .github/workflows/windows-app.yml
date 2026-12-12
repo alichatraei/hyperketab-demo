@@ -61,39 +61,48 @@ jobs:
       - name: Install silently, check shortcuts, start, uninstall
         run: |
           . .\shot.ps1
+          $fails = @()
           $setup = Get-ChildItem release\hyperketab-windows-*.exe | Select-Object -First 1
           "installer: $($setup.Name) $([math]::Round($setup.Length / 1MB, 1)) MB"
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 3
           $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter HyperKetab.exe | Select-Object -First 1
           if (-not $app) { throw 'HyperKetab.exe not installed' }
           "installed: $($app.FullName)"
           $sh = New-Object -ComObject WScript.Shell
-          $ours = { $sh.CreateShortcut($_.FullName).TargetPath -eq $app.FullName }
-          $menu = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | Where-Object $ours
-          $desk = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter '*.lnk' | Where-Object $ours
-          "start menu: $($menu.Name)  desktop: $($desk.Name)"
-          if (-not $menu -or -not $desk) { throw 'shortcuts missing' }
+          $places = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs",
+                      [Environment]::GetFolderPath('Desktop'), "$env:PUBLIC\Desktop")
+          $links = foreach ($d in $places) { if (Test-Path $d) { Get-ChildItem $d -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue } }
+          $ours = @($links | Where-Object { $sh.CreateShortcut($_.FullName).TargetPath -like '*HyperKetab.exe' })
+          "our shortcuts:"; $ours | ForEach-Object { "  $($_.FullName)" }
+          if (-not ($ours | Where-Object FullName -like '*Start Menu*')) { $fails += 'no Start menu shortcut' }
+          if (-not ($ours | Where-Object FullName -like '*Desktop*')) { $fails += 'no desktop shortcut' }
 
           # the installed app refuses a debugger
           $dbg = Start-Process $app.FullName -ArgumentList '--remote-debugging-port=9333' -PassThru
           Start-Sleep 8
           $open = Test-NetConnection 127.0.0.1 -Port 9333 -InformationLevel Quiet -WarningAction SilentlyContinue
-          "debug port open: $open"
+          "debug port open: $open, debug launch exited: $($dbg.HasExited)"
           Stop-Process -Id $dbg.Id -ErrorAction SilentlyContinue
-          if ($open) { throw 'installed app opened a debugging port' }
+          if ($open) { $fails += 'installed app opened a debugging port' }
 
           $p = Start-Process $app.FullName -PassThru
           Start-Sleep 25
           "installed app running: $(-not $p.HasExited)  white share: $(Shot 'installed-app')"
+          if ($p.HasExited) { $fails += 'installed app exited' }
           Get-Process HyperKetab -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 3
 
           $un = Get-ChildItem $app.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
           Start-Process $un.FullName -ArgumentList '/S' -Wait
-          Start-Sleep 5
-          "after uninstall, exe present: $(Test-Path $app.FullName)"
+          Start-Sleep 8
+          $left = Test-Path $app.FullName
+          "after uninstall, exe present: $left"
+          if ($left) { $fails += 'uninstall left the app' }
+          if ($fails) { throw ($fails -join '; ') }
 
       - name: Run against the demo web app (screens, windows, screen-capture protection)
+        if: ${{ !cancelled() }}
         env: { HK_URL: 'http://127.0.0.1:8085/' }
         run: |
           . .\shot.ps1
