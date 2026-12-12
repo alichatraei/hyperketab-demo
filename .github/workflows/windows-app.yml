@@ -76,12 +76,11 @@ jobs:
           $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter HyperKetab.exe | Select-Object -First 1
           if (-not $app) { throw 'HyperKetab.exe not installed' }
           "installed: $($app.FullName)"
-          $sh = New-Object -ComObject WScript.Shell
-          $places = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs",
-                      [Environment]::GetFolderPath('Desktop'), "$env:PUBLIC\Desktop")
-          $links = foreach ($d in $places) { if (Test-Path $d) { Get-ChildItem $d -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue } }
-          "all shortcuts:"; $links | ForEach-Object { "  $($_.FullName) -> $($sh.CreateShortcut($_.FullName).TargetPath)" }
-          $ours = @($links | Where-Object { $sh.CreateShortcut($_.FullName).TargetPath -like '*HyperKetab.exe' })
+          # the shortcuts carry the Persian name; Shell.Application reads their targets (WScript.Shell can't with Unicode names)
+          $shell = New-Object -ComObject Shell.Application
+          $places = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", [Environment]::GetFolderPath('Desktop'))
+          $ours = @(foreach ($d in $places) { Get-ChildItem $d -Filter '*.lnk' | Where-Object { $shell.Namespace($_.DirectoryName).ParseName($_.Name).GetLink.Path -eq $app.FullName } })
+          "our shortcuts:"; $ours | ForEach-Object { "  $($_.FullName)" }
           if (-not ($ours | Where-Object FullName -like '*Start Menu*')) { $fails += 'no Start menu shortcut' }
           if (-not ($ours | Where-Object FullName -like '*Desktop*')) { $fails += 'no desktop shortcut' }
 
