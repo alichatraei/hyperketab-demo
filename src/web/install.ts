@@ -3,9 +3,19 @@ import { Platform } from 'react-native';
 
 type Nav = Navigator & { standalone?: boolean };
 
+/** What the desktop app (desktop/ in this repo, Electron) puts on `window.hkDesktop` from its preload script. */
+export type DesktopApp = { platform: string; version: string; secure: (on: boolean) => void };
+
+/** The Windows desktop app, which loads this web app in its own window; undefined in a browser or on a phone. */
+export function desktopApp(): DesktopApp | undefined {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+  return (window as Window & { hkDesktop?: DesktopApp }).hkDesktop;
+}
+
 /** True when the web app runs from the home screen / as an installed app (not in a browser tab). */
 export function isStandalone(): boolean {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return true;
+  if (desktopApp()) return true;
   const mm = (q: string) => !!window.matchMedia && window.matchMedia(q).matches;
   return (navigator as Nav).standalone === true || mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)') || mm('(display-mode: minimal-ui)');
 }

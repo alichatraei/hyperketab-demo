@@ -3,12 +3,14 @@
 // iPhone/iPad: iOS 16.4+, only once the app is on the home screen, and the permission request must come straight from
 // a tap: call enablePush() first thing in a press handler, with no await before it.
 import { api } from '../api';
+import { desktopApp } from '../web/install';
 import { parsePushData, PushHandlers, PushMessage, PushPermission } from './shared';
 
 export * from './shared';
 
 const has = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-export const pushSupported = has();
+// The desktop app (Electron) has the Push API but no push service behind it, so subscribing would only fail.
+export const pushSupported = has() && !desktopApp();
 
 let webKey: string | null = null;
 /** The server's VAPID public key; without it the web app can't subscribe (push not set up on the server). */

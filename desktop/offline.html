@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>هایپر کتاب</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --ink: #1C1917; --soft: #78716C; --red: #C02E2C; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0F0E0D; --ink: #F5F5F4; --soft: #A8A29E; } }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: "Segoe UI", Tahoma, sans-serif; display: flex; align-items: center; justify-content: center; text-align: center; user-select: none; }
+  main { max-width: 340px; padding: 24px; }
+  .mark { width: 64px; height: 64px; border-radius: 18px; background: var(--red); color: #fff; font-size: 30px; font-weight: 700; display: grid; place-items: center; margin: 0 auto 20px; }
+  h1 { font-size: 20px; margin: 0 0 10px; }
+  p { color: var(--soft); font-size: 14px; line-height: 1.9; margin: 0 0 24px; }
+  button { font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: var(--red); border: 0; border-radius: 14px; padding: 13px 34px; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true">ک</div>
+  <h1>اتصال برقرار نشد</h1>
+  <p>هایپر کتاب به اینترنت نیاز دارد. اتصال اینترنت را بررسی کنید؛ اگر فیلترشکن روشن است، آن را خاموش کنید و دوباره امتحان کنید.</p>
+  <button id="retry" autofocus>تلاش دوباره</button>
+</main>
+<script>
+  const retry = () => window.hkDesktop && window.hkDesktop.retry();
+  document.getElementById('retry').addEventListener('click', retry);
+  window.addEventListener('online', retry);
+</script>
+</body>
+</html>

@@ -11,6 +11,9 @@ import { clearInstallPrompt, installPrompt, webPlatform } from '../web/install';
 
 type Step = { icon: string; t: string; d?: string };
 
+/** The Windows desktop app (desktop/ in this repo); the server sends this address on to the newest installer. */
+const WINDOWS_APP = 'https://api.hyperketab.com/downloads/hyperketab-windows.exe';
+
 const STEPS: Record<string, Step[]> = {
   'ios-safari': [
     { icon: 'iosshare', t: 'دکمه «اشتراک‌گذاری» را بزنید', d: 'مربع با فلش رو به بالا، پایین صفحه Safari' },
@@ -73,6 +76,7 @@ export default function InstallGate() {
   const [installed, setInstalled] = useState(false);
   const [copied, setCopied] = useState(false);
   const isIPad = typeof navigator !== 'undefined' && (/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+  const windows = p === 'desktop' && typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
 
   useEffect(() => {
     const ready = () => setCanPrompt(true);
@@ -108,11 +112,13 @@ export default function InstallGate() {
         </Appear>
 
         <Appear delay={80} style={{ gap: 6 }}>
-          <T w="extrabold" size={20} style={{ textAlign: 'center' }}>{installed ? 'نصب شد!' : TITLE[p]}</T>
+          <T w="extrabold" size={20} style={{ textAlign: 'center' }}>{installed ? 'نصب شد!' : windows ? 'هایپر کتاب را روی ویندوز نصب کنید' : TITLE[p]}</T>
           <T size={14} color={colors.text2} style={{ textAlign: 'center', lineHeight: 25 }}>
             {installed
               ? 'هایپر کتاب را از آیکون روی صفحه اصلی گوشی باز کنید.'
-              : 'برای حفاظت از کتاب‌ها و تجربه تمام‌صفحه، هایپر کتاب فقط بعد از نصب روی صفحه اصلی اجرا می‌شود و در مرورگر باز نمی‌شود.'}
+              : windows
+                ? 'برای حفاظت از کتاب‌ها، هایپر کتاب در مرورگر باز نمی‌شود. برنامه ویندوز را نصب کنید، یا همین لینک را روی گوشی باز کنید.'
+                : 'برای حفاظت از کتاب‌ها و تجربه تمام‌صفحه، هایپر کتاب فقط بعد از نصب روی صفحه اصلی اجرا می‌شود و در مرورگر باز نمی‌شود.'}
           </T>
         </Appear>
 
@@ -120,6 +126,12 @@ export default function InstallGate() {
           <>
             {canPrompt && (p === 'android' || p === 'desktop') ? (
               <Appear delay={140}><Button title="نصب هایپر کتاب" icon="download" onPress={install} /></Appear>
+            ) : null}
+            {windows ? (
+              <Appear delay={150} style={{ gap: 6 }}>
+                <Button variant={canPrompt ? 'secondary' : undefined} title="دانلود نسخه ویندوز" icon="download" onPress={() => window.location.assign(WINDOWS_APP)} />
+                <T size={12.5} color={colors.text2} style={{ textAlign: 'center' }}>برنامه هایپر کتاب برای ویندوز ۱۰ و ۱۱</T>
+              </Appear>
             ) : null}
 
             <Appear delay={180} style={{ backgroundColor: colors.soft, borderRadius: 20, padding: 18, gap: 18 }}>

@@ -1,0 +1,127 @@
+# Builds the Windows installer (desktop/) and checks it on a real Windows machine:
+# install → shortcuts → start → the web app shows (demo build) → no extra windows → hidden from screenshots while
+# "secure" is on → uninstall. The installer and screenshots are kept as the run's artifact for 7 days.
+name: Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/complete-app]
+    paths: ['desktop/**', '.github/workflows/windows-app.yml']
+
+jobs:
+  web-demo:
+    # the web app in demo mode (no server): this machine can't reach the Iranian host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run export:web
+        env: { EXPO_PUBLIC_API_BASE: '' }
+      - uses: actions/upload-artifact@v4
+        with: { name: web-demo, path: dist, retention-days: 1 }
+
+  windows:
+    needs: web-demo
+    runs-on: windows-latest
+    defaults:
+      run: { shell: pwsh, working-directory: desktop }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: web-demo, path: web-demo }
+      - run: npm ci
+      - name: Build the installer
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Screenshot helper
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          @'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot([string]$name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("shots\$name.png")
+            # share of near-white pixels in the middle of the screen, where the app window sits
+            $white = 0; $n = 0
+            for ($x = [int]($b.Width * 0.3); $x -lt $b.Width * 0.7; $x += 8) { for ($y = [int]($b.Height * 0.2); $y -lt $b.Height * 0.8; $y += 8) {
+              $p = $bmp.GetPixel($x, $y); $n++; if ($p.R -gt 235 -and $p.G -gt 235 -and $p.B -gt 235) { $white++ } } }
+            $g.Dispose(); $bmp.Dispose()
+            [math]::Round($white / $n, 3)
+          }
+          '@ | Set-Content shot.ps1
+
+      - name: Install silently, check shortcuts, start, uninstall
+        run: |
+          . .\shot.ps1
+          $setup = Get-ChildItem release\hyperketab-windows-*.exe | Select-Object -First 1
+          "installer: $($setup.Name) $([math]::Round($setup.Length / 1MB, 1)) MB"
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter HyperKetab.exe | Select-Object -First 1
+          if (-not $app) { throw 'HyperKetab.exe not installed' }
+          "installed: $($app.FullName)"
+          $sh = New-Object -ComObject WScript.Shell
+          $ours = { $sh.CreateShortcut($_.FullName).TargetPath -eq $app.FullName }
+          $menu = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | Where-Object $ours
+          $desk = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter '*.lnk' | Where-Object $ours
+          "start menu: $($menu.Name)  desktop: $($desk.Name)"
+          if (-not $menu -or -not $desk) { throw 'shortcuts missing' }
+
+          # the installed app refuses a debugger
+          $dbg = Start-Process $app.FullName -ArgumentList '--remote-debugging-port=9333' -PassThru
+          Start-Sleep 8
+          $open = Test-NetConnection 127.0.0.1 -Port 9333 -InformationLevel Quiet -WarningAction SilentlyContinue
+          "debug port open: $open"
+          Stop-Process -Id $dbg.Id -ErrorAction SilentlyContinue
+          if ($open) { throw 'installed app opened a debugging port' }
+
+          $p = Start-Process $app.FullName -PassThru
+          Start-Sleep 25
+          "installed app running: $(-not $p.HasExited)  white share: $(Shot 'installed-app')"
+          Get-Process HyperKetab -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+
+          $un = Get-ChildItem $app.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $un.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          "after uninstall, exe present: $(Test-Path $app.FullName)"
+
+      - name: Run against the demo web app (screens, windows, screen-capture protection)
+        env: { HK_URL: 'http://127.0.0.1:8085/' }
+        run: |
+          . .\shot.ps1
+          $web = Start-Process python -ArgumentList '-m', 'http.server', '8085', '--bind', '127.0.0.1', '-d', '..\web-demo' -PassThru -WindowStyle Hidden
+          $el = Start-Process node -ArgumentList 'node_modules\electron\cli.js', '.', '--remote-debugging-port=9222' -PassThru -RedirectStandardOutput electron.log -RedirectStandardError electron.err
+          Start-Sleep 30
+          node test/smoke.mjs page; if ($LASTEXITCODE) { throw 'page check failed' }
+          node test/smoke.mjs popup; if ($LASTEXITCODE) { throw 'popup check failed' }
+          $open = Shot 'demo-app'
+          node test/smoke.mjs secure-on
+          $hidden = Shot 'demo-app-protected'
+          node test/smoke.mjs secure-off
+          $back = Shot 'demo-app-after'
+          "white share: open $open, protected $hidden, after $back"
+          Get-Content electron.log
+          Stop-Process -Id $el.Id -Force -ErrorAction SilentlyContinue; Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
+          if ($open -lt 0.3) { throw 'app window not visible in the screenshot' }
+          if ($hidden -gt $open / 2) { throw 'screenshot still shows the app while protection is on' }
+          if ($back -lt $open / 2) { throw 'app did not come back after protection was turned off' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-app
+          retention-days: 7
+          path: |
+            desktop/release/hyperketab-windows-*.exe
+            desktop/shots/*.png
+            desktop/electron.log
+            desktop/electron.err

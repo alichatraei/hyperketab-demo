@@ -1,0 +1,43 @@
+{
+  "name": "hyperketab-desktop",
+  "productName": "HyperKetab",
+  "version": "1.0.0",
+  "description": "Hyper Ketab for Windows",
+  "author": "Hyper Ketab",
+  "homepage": "https://hyperketab.com",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --dir"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.hyperketab.desktop",
+    "productName": "HyperKetab",
+    "copyright": "© Hyper Ketab",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "offline.html", "package.json"],
+    "electronLanguages": ["fa", "en-US"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "executableName": "HyperKetab"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "هایپر کتاب",
+      "uninstallDisplayName": "هایپر کتاب",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "hyperketab-windows-${version}.${ext}"
+    },
+    "mac": { "target": "dir", "icon": "build/icon.png", "identity": null }
+  }
+}

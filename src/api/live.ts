@@ -3,6 +3,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Book, Chapter, finishBook, FormatKey, Upcoming, UpcomingKey } from '../data/books';
+import { desktopApp } from '../web/install';
 
 /* ---------- this device (counts toward the 3-device limit) ---------- */
 let deviceId: string | null = null;
@@ -21,6 +22,8 @@ export function deviceName(): string {
   const c = (Platform as any).constants ?? {};
   if (Platform.OS === 'ios') return c.interfaceIdiom === 'pad' ? 'iPad' : 'iPhone';
   if (Platform.OS === 'android') return [c.Brand, c.Model].filter(Boolean).join(' ') || 'Android';
+  const desktop = desktopApp()?.platform;
+  if (desktop) return desktop === 'win32' ? 'ویندوز' : desktop === 'darwin' ? 'مک' : 'کامپیوتر';
   return 'مرورگر وب';
 }
 export const platformName = () => (Platform.OS === 'web' ? 'web' : Platform.OS);
