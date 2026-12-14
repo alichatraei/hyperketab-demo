@@ -308,35 +308,177 @@ function watermark(ctx, w, h, k) {
   ctx.fillStyle = '#62646C';
   ctx.font = `400 ${7.5 * k}px HK, sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText(`نسخه شخصی ${L.userId} · سفارش ${L.orderId} · ${nowFa()}`, w / 2, h - 10 * k);
+  ctx.fillText([`نسخه شخصی ${L.userId}`, L.orderId ? `سفارش ${L.orderId}` : null, nowFa()].filter(Boolean).join(' · '), w / 2, h - 10 * k); // a gift from an admin has no order
   ctx.restore();
 }
 
+/* Arabic-script presentation forms → [base letter, form, joins both ways]; form 0 isolated, 1 final, 2 initial, 3 medial.
+   Built from NFKC: a letter's forms are consecutive code points with the same base, in that order (4 for letters that
+   join both ways, 2 for those like ا د ر و that only join the letter before). Many Persian PDFs map their glyphs to
+   these forms, and they keep what the base letters lose: where a word stops joining — the half-space (ZWNJ). */
+const PRES = new Map(), DUAL = new Set();
+for (const [from, to] of [[0xfb50, 0xfbff], [0xfe80, 0xfefc]]) {
+  for (let c = from; c <= to;) {
+    const base = String.fromCharCode(c).normalize('NFKC');
+    let n = 1;
+    while (c + n <= to && String.fromCharCode(c + n).normalize('NFKC') === base) n++;
+    if ((n === 2 || n === 4) && /^[\u0620-\u06ff]+$/.test(base)) {
+      for (let i = 0; i < n; i++) PRES.set(c + i, [base, i, n === 4]);
+      if (n === 4 && base.length === 1) DUAL.add(base);
+    }
+    c += n;
+  }
+}
+const isLetter = (k) => PRES.has(k) || (k >= 0x620 && k <= 0x64a) || (k >= 0x66e && k <= 0x6d3) || (k >= 0x6fa && k <= 0x6ff);
+const isMark = (k) => (k >= 0x64b && k <= 0x65f) || k === 0x670 || (k >= 0x6d6 && k <= 0x6ed) || (k >= 0xfe70 && k <= 0xfe7f && k !== 0xfe74);
+/* does this letter (code point) visibly join the next one? true / false, or null when the PDF only gave a base letter */
+function joinsNext(k) {
+  const f = PRES.get(k);
+  return f ? f[1] >= 2 : null;
+}
+/* the last letter of a string, skipping diacritics */
+function lastLetter(str) {
+  for (let i = str.length - 1; i >= 0; i--) { const k = str.charCodeAt(i); if (isMark(k)) continue; return isLetter(k) ? k : 0; }
+  return 0;
+}
+/* put back the half-spaces. Each letter's shape says whether it joins the letter before (starts = false) and the one
+   after (stops = false). A letter that joins both ways but stops, followed by a letter, is a word that stopped joining
+   there: a half-space. On pages drawn with presentation forms, a plain letter where nothing joins it from before is its
+   isolated shape (that is how Chrome-made PDFs map it). Not between ل and ا: the لا ligature is often mapped as two
+   plain letters. */
+const ALEFS = '\u0622\u0623\u0625\u0627';
+function halfSpaces(str, plainIsIsolated = false) {
+  let out = '', prev = null; // prev: { ch, dual, stops }
+  for (const ch of str) {
+    const k = ch.codePointAt(0);
+    if (isMark(k)) { out += ch; continue; }
+    if (!isLetter(k)) { out += ch; prev = null; continue; }
+    const f = PRES.get(k);
+    const dual = f ? f[2] : DUAL.has(ch);
+    let starts, stops;
+    if (f) { starts = f[1] === 0 || f[1] === 2; stops = f[1] <= 1; }
+    else if (plainIsIsolated && (!prev || prev.stops === true)) { starts = true; stops = true; }
+    else { starts = null; stops = null; }
+    if (!dual) stops = true; // ا د ذ ر ز ژ و … never join the next letter
+    if (prev && prev.dual && starts !== false && (prev.stops === true || starts === true)
+        && !(prev.ch === '\u0644' && !prev.pres && !f && ALEFS.includes(ch))) out += '\u200c';
+    out += ch;
+    prev = { ch, dual, stops, pres: !!f };
+  }
+  return out;
+}
+/* Right-to-left lines: a PDF draws glyphs in the order they are seen, so the pieces of a line, read right to left, are
+   in reading order for Persian but backwards for English words and numbers inside it — those runs are turned back.
+   A wide gap parts table cells, which keep their right-to-left order. */
+const ARABIC_LETTER = /[\u060c\u061b\u061f\u0620-\u064a\u066e-\u06d3\u06fa-\u06ff\ufb50-\ufdff\ufe80-\ufefc]/; // and ، ؛ ؟
+function kind(t) {
+  if (t.sp) return 'N';
+  if (ARABIC_LETTER.test(t.s)) return 'R';
+  if (/[A-Za-z]/.test(t.s)) return 'L';
+  if (/^[0-9\u0660-\u0669\u06f0-\u06f9]+$/.test(t.s)) return 'D';
+  if (/^[.,/:\u066b\u066c]$/.test(t.s)) return 'S'; // one separator inside a number: ۱۴۰۵/۰۹/۲۱
+  return 'N';
+}
+function toLogical(group) {
+  const out = group.map((t) => ({ t, k: kind(t), ltr: false }));
+  if (!out.some((r) => r.k === 'R')) { out.forEach((r) => (r.ltr = true)); return out.reverse(); } // no Persian: left to right
+  const turn = (i, j) => { const run = out.slice(i, j + 1).reverse(); run.forEach((r) => (r.ltr = true)); out.splice(i, run.length, ...run); };
+  for (let i = 0; i < out.length; i++) { // English: from a Latin piece to the last one before Persian comes back
+    if (out[i].k !== 'L') continue;
+    let end = i;
+    for (let j = i + 1; j < out.length && out[j].k !== 'R'; j++) if (out[j].k === 'L') end = j;
+    turn(i, end); i = end;
+  }
+  for (let i = 0; i < out.length; i++) { // numbers drawn digit by digit
+    if (out[i].k !== 'D' || out[i].ltr) continue;
+    let end = i;
+    while (true) {
+      if (out[end + 1]?.k === 'D' && !out[end + 1].ltr) end += 1;
+      else if (out[end + 1]?.k === 'S' && out[end + 2]?.k === 'D' && !out[end + 2].ltr) end += 2;
+      else break;
+    }
+    if (end > i) turn(i, end);
+    i = end;
+  }
+  return out;
+}
+/* one line's pieces (right to left) → pieces in reading order. A space where the PDF has a space glyph, or a gap of a
+   tenth of the font size — but never right after a letter drawn joined to the next one. */
+const GAP = 0.1, CELL = 1.5, SPACE = { sp: true, s: ' ' };
+function arrange(items) {
+  const groups = [[]];
+  let prev = null;
+  for (const it of items) {
+    const gap = prev && !it.sp && !prev.sp ? prev.x - (it.x + it.w) : 0;
+    if (gap > it.h * CELL) groups.push([]);
+    else if (gap > it.h * GAP && joinsNext(lastLetter(prev.s)) !== true) groups.at(-1).push(SPACE);
+    groups.at(-1).push(it);
+    prev = it;
+  }
+  return groups.flatMap((g, i) => (i ? [{ t: SPACE, k: 'N', ltr: false }] : []).concat(toLogical(g)));
+}
+/* Brackets: pdf.js does not mirror what it reads right to left, and PDFs differ — some map the glyph drawn at the start
+   of «…» or (…) to the opening character, others to the closing one. A page's own pairs tell which: +1 when they come
+   out closing-first. */
+const PAIRS = ['()', '[]', '{}', '\u00ab\u00bb', '\u2039\u203a'];
+const MIRROR = Object.fromEntries(PAIRS.flatMap(([a, b]) => [[a, b], [b, a]]));
+function bracketVote(arranged) {
+  const txt = arranged.filter((r) => !r.ltr && !r.t.sp).map((r) => r.t.s).join('');
+  let vote = 0;
+  for (const [a, b] of PAIRS) { const i = txt.indexOf(a), j = txt.indexOf(b); if (i >= 0 && j >= 0) vote += j < i ? 1 : -1; }
+  return vote;
+}
+/* pieces → the line's text: brackets the right way round, half-spaces back, plain letters, no stretching kashida */
+function render(arranged, mirror, plainIsIsolated = false) {
+  const out = arranged.map((r) => (r.t.sp ? ' ' : mirror && !r.ltr ? r.t.s.replace(/[()[\]{}<>\u00ab\u00bb\u2039\u203a]/g, (c) => MIRROR[c] || c) : r.t.s)).join('');
+  return halfSpaces(out, plainIsIsolated).normalize('NFKC')
+    .replace(/\u0640/g, '') // kashida only stretched the printed line
+    .replace(/\s+/g, ' ')
+    .replace(/ ([\u064b-\u065f\u0670])/g, '$1') // a vowel mark sits on the letter before it
+    .replace(/ ?\u200c+ ?/g, (m) => (m.includes(' ') ? ' ' : '\u200c'))
+    .trim();
+}
+const joinItems = (items, mirror = false, plainIsIsolated = false) => render(arrange(items), mirror, plainIsIsolated);
+
 /* pdf.js glyph items → RTL lines (used for highlight geometry, quotes and text mode) */
 async function extractLines(page, vp) {
-  const tc = await page.getTextContent();
+  // raw text: pdf.js would turn the presentation forms into plain letters, and the half-spaces with them
+  const tc = await page.getTextContent({ disableNormalization: true });
   const items = [];
   for (const it of tc.items) {
-    if (!it.str || !it.str.trim()) continue;
-    if (state.paged && STAMP_TEXT.test(it.str)) continue; // the server's stamp is not part of the book's text
+    if (!it.str) continue;
+    if (state.paged && STAMP_TEXT.test(it.str.normalize('NFKC'))) continue; // the server's stamp is not part of the book's text
     const [, , c, d, e, f] = it.transform;
     const hgt = Math.hypot(c, d);
-    items.push({ s: it.str.normalize('NFKC'), x: e, y: vp.height - f, w: it.width, h: hgt });
+    const sp = !it.str.trim(); // a space glyph: where the words break (kept as a marker, not as text)
+    items.push({ s: it.str, sp, x: e, y: vp.height - f, w: it.width, h: hgt || (sp ? 0 : 1) });
   }
   const lines = [];
   for (const it of items) {
+    if (it.sp) continue;
     let L = lines.find((l) => Math.abs(l.y - it.y) < it.h * 0.35);
     if (!L) { L = { y: it.y, h: it.h, items: [] }; lines.push(L); }
     L.items.push(it);
   }
-  lines.sort((a, b) => a.y - b.y);
-  for (const L of lines) {
-    L.items.sort((a, b) => b.x - a.x);
-    let out = '', prev = null;
-    for (const it of L.items) { if (prev && prev.x - (it.x + it.w) > it.h * 0.18) out += ' '; out += it.s; prev = it; }
-    L.text = out;
-    L.x0 = Math.min(...L.items.map((i) => i.x)); L.x1 = Math.max(...L.items.map((i) => i.x + i.w));
+  for (const it of items) { // space glyphs go on the line they sit on, between the words they part
+    if (!it.sp) continue;
+    const L = lines.find((l) => Math.abs(l.y - it.y) < l.h * 0.35);
+    if (L) L.items.push({ ...it, h: L.h });
   }
+  lines.sort((a, b) => a.y - b.y);
+  for (const L of lines) L.items.sort((a, b) => b.x - a.x || a.sp - b.sp);
+  const arranged = lines.map((L) => arrange(L.items));
+  const mirror = arranged.reduce((n, a) => n + bracketVote(a), 0) > 0; // decided once for the page
+  // presentation forms for a good part of the letters: the plain ones are the isolated shapes
+  let pres = 0, plain = 0;
+  for (const it of items) for (const ch of it.s) { const k = ch.codePointAt(0); if (PRES.has(k)) pres++; else if (isLetter(k)) plain++; }
+  const plainIsIsolated = pres > 0.3 * (pres + plain);
+  lines.forEach((L, i) => {
+    L.text = render(arranged[i], mirror, plainIsIsolated);
+    L.mirror = mirror; L.plainIsIsolated = plainIsIsolated;
+    const ink = L.items.filter((it) => !it.sp);
+    L.x0 = Math.min(...ink.map((it) => it.x)); L.x1 = Math.max(...ink.map((it) => it.x + it.w));
+  });
   return lines;
 }
 
@@ -387,12 +529,11 @@ function bindSelection(el) {
       const top = L.y - L.h * 0.85, bot = L.y + L.h * 0.3;
       if (bot < R.y0 || top > R.y1) continue;
       const sel = L.items.filter((i) => i.x + i.w > R.x0 && i.x < R.x1);
-      if (!sel.length) continue;
-      const x0 = Math.min(...sel.map((i) => i.x)), x1 = Math.max(...sel.map((i) => i.x + i.w));
+      const ink = sel.filter((i) => !i.sp);
+      if (!ink.length) continue;
+      const x0 = Math.min(...ink.map((i) => i.x)), x1 = Math.max(...ink.map((i) => i.x + i.w));
       rects.push({ x: x0 / W, y: top / H, w: (x1 - x0) / W, h: (bot - top) / H });
-      let out = '', prev = null;
-      for (const it of sel) { if (prev && prev.x - (it.x + it.w) > it.h * 0.18) out += ' '; out += it.s; prev = it; }
-      quote.push(out);
+      quote.push(joinItems(sel, L.mirror, L.plainIsIsolated));
     }
     if (!rects.length) { toast('روی خطوط متن انگشت بکشید'); return; }
     const sl = el.querySelector('.sel-layer');
