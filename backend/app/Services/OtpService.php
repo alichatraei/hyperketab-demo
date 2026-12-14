@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\OtpCode;
 use App\Services\Sms\OtpSender;
 use App\Support\Digits;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -13,7 +14,7 @@ use Throwable;
 
 /**
  * One-time login codes by SMS: stored hashed, short-lived, limited attempts (hyperketab.otp):
- * 5 digits (the app's code screen), 3 wrong guesses per code, 8 codes per phone in 24 hours, and a phone with
+ * 4 digits (5 for app versions whose code screen has 5 fixed boxes), 3 wrong guesses per code, 8 codes per phone in 24 hours, and a phone with
  * 15 wrong guesses in 24 hours is locked for 24 hours. Codes are kept for 24 hours so these can be counted; only the
  * newest code of a phone is valid.
  */
@@ -21,8 +22,17 @@ class OtpService
 {
     public function __construct(private readonly OtpSender $sender) {}
 
+    /**
+     * Digits for a code requested by this app: apps that read the length from the reply send `any_length`;
+     * older Android builds don't and have 5 fixed boxes.
+     */
+    public static function lengthFor(Request $request): int
+    {
+        return $request->boolean('any_length') ? (int) config('hyperketab.otp.length') : (int) config('hyperketab.otp.legacy_length', 5);
+    }
+
     /** @return int seconds the code stays valid */
-    public function issue(string $phone): int
+    public function issue(string $phone, ?int $length = null): int
     {
         $cfg = config('hyperketab.otp');
         OtpCode::where('phone', $phone)->where('created_at', '<', now()->subDay())->delete();
@@ -37,7 +47,7 @@ class OtpService
             throw new ApiException('برای این شماره امروز کد زیادی فرستاده شده است. فردا دوباره تلاش کنید یا با ایمیل و رمز عبور وارد شوید.', 429, ['code' => 'otp_daily_limit']);
         }
 
-        $length = (int) $cfg['length'];
+        $length = max(4, min(6, $length ?? (int) $cfg['length']));
         $code = str_pad((string) random_int(0, 10 ** $length - 1), $length, '0', STR_PAD_LEFT);
         $otp = OtpCode::create(['phone' => $phone, 'code_hash' => $this->hash($phone, $code), 'attempts' => 0, 'expires_at' => now()->addSeconds($cfg['ttl'])]);
 

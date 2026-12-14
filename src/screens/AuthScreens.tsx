@@ -67,8 +67,8 @@ export function LoginScreen({ navigation, route }: ScreenProps<'Login'>) {
     if (!isPhone(p)) { setErr({ phone: 'شماره موبایل ۱۱ رقمی و با ۰۹ شروع می‌شود.' }); return; }
     setBusy(true); setErr({});
     try {
-      await api.sendOtp(p);
-      navigation.navigate('Otp', { phone: p, next });
+      const r = await api.sendOtp(p);
+      navigation.navigate('Otp', { phone: p, next, length: r.length });
     } catch (e) { setErr({ phone: errMsg(e) }); } finally { setBusy(false); }
   };
 
@@ -94,7 +94,7 @@ export function LoginScreen({ navigation, route }: ScreenProps<'Login'>) {
         <Segmented items={['شماره موبایل', 'ایمیل و رمز عبور']} value={mode} onChange={(m) => { setMode(m); setErr({}); }} />
         {mode === 'شماره موبایل' ? (
           <View style={{ gap: 10 }}>
-            <Field label="شماره موبایل" error={err.phone} hint="یک کد ۵ رقمی برای ورود یا ثبت‌نام به این شماره پیامک می‌شود.">
+            <Field label="شماره موبایل" error={err.phone} hint="یک کد ۴ رقمی برای ورود یا ثبت‌نام به این شماره پیامک می‌شود.">
               <Input accessibilityLabel="شماره موبایل" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" ltr maxLength={11}
                 value={phone} onChangeText={(v) => { setPhone(v); setErr({}); }} onSubmitEditing={sendCode} returnKeyType="send" placeholder="09123456789" style={{ letterSpacing: 1 }} />
             </Field>
@@ -135,6 +135,7 @@ export function OtpScreen({ navigation, route }: ScreenProps<'Otp'>) {
   const { phone, next } = route.params;
   const finish = useFinish(navigation, next);
   const toast = useToast();
+  const [len, setLen] = useState(route.params.length ?? 5); // digits in the code (4 now; 5 from an older server)
   const [code, setCode] = useState('');
   const [left, setLeft] = useState(105);
   const [busy, setBusy] = useState(false);
@@ -147,12 +148,12 @@ export function OtpScreen({ navigation, route }: ScreenProps<'Otp'>) {
   }, [left]);
 
   const verify = async (c = code) => {
-    if (c.length !== 5 || busy) return;
+    if (c.length !== len || busy) return;
     setBusy(true); setErr(null);
     try { finish(await api.verifyOtp(phone, c)); } catch (e) { setErr(errMsg(e)); setCode(''); ref.current?.focus(); } finally { setBusy(false); }
   };
   const resend = async () => {
-    try { const r = await api.sendOtp(phone); setLeft(r.ttl); setCode(''); setErr(null); toast('کد تازه پیامک شد', 'chat'); } catch (e) { setErr(errMsg(e)); }
+    try { const r = await api.sendOtp(phone); setLeft(r.ttl); setLen(r.length); setCode(''); setErr(null); toast('کد تازه پیامک شد', 'chat'); } catch (e) { setErr(errMsg(e)); }
   };
   const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0');
 
@@ -161,16 +162,16 @@ export function OtpScreen({ navigation, route }: ScreenProps<'Otp'>) {
       <TopBar title="کد تایید" onBack={() => navigation.goBack()} />
       <View style={{ padding: 24, gap: 20 }}>
         <T w="extrabold" size={22}>کد ارسال‌شده را وارد کنید</T>
-        <T color={colors.text2} style={{ lineHeight: 26 }}>کد ۵ رقمی به شماره <T w="bold">{fa(phone)}</T> پیامک شد. <T color={colors.red} w="bold" onPress={() => navigation.goBack()} accessibilityRole="link">ویرایش شماره</T></T>
+        <T color={colors.text2} style={{ lineHeight: 26 }}>کد {fa(len)} رقمی به شماره <T w="bold">{fa(phone)}</T> پیامک شد. <T color={colors.red} w="bold" onPress={() => navigation.goBack()} accessibilityRole="link">ویرایش شماره</T></T>
         <Pressable accessibilityLabel="کادر کد تایید" onPress={() => ref.current?.focus()} style={{ flexDirection: 'row-reverse', justifyContent: 'center', gap: 10 }}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <View key={i} style={{ width: 54, height: 62, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: i === code.length ? 2 : 1.5, borderColor: err ? colors.red : i === code.length ? colors.red : code[i] ? colors.ink : colors.borderStrong }}>
+          {Array.from({ length: len }, (_, i) => (
+            <View key={i} style={{ width: len > 4 ? 54 : 60, height: 62, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: i === code.length ? 2 : 1.5, borderColor: err ? colors.red : i === code.length ? colors.red : code[i] ? colors.ink : colors.borderStrong }}>
               <T w="bold" size={24}>{code[i] ? fa(code[i]) : ''}</T>
             </View>
           ))}
         </Pressable>
-        <TextInput ref={ref} value={code} autoFocus keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={5}
-          onChangeText={(v) => { const c = en(v).replace(/\D/g, '').slice(0, 5); setCode(c); setErr(null); if (c.length === 5) verify(c); }}
+        <TextInput ref={ref} value={code} autoFocus keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={len}
+          onChangeText={(v) => { const c = en(v).replace(/\D/g, '').slice(0, len); setCode(c); setErr(null); if (c.length === len) verify(c); }}
           accessibilityLabel="کد تایید" style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }} />
         {err ? <T color={colors.red} style={{ textAlign: 'center' }}>{err}</T> : null}
         <View style={[s.row, { justifyContent: 'center', gap: 8 }]}>
@@ -178,8 +179,8 @@ export function OtpScreen({ navigation, route }: ScreenProps<'Otp'>) {
           {left ? <T color={colors.text2}>{`${fa(mm)}:${fa(ss)} تا امکان ارسال دوباره کد`}</T>
             : <T w="bold" color={colors.red} accessibilityRole="button" onPress={resend}>ارسال دوباره کد</T>}
         </View>
-        <Button title="تایید و ورود" loading={busy} disabled={code.length !== 5} onPress={() => verify()} />
-        {API.mock ? <T size={11.5} color={colors.muted} style={{ textAlign: 'center' }}>نسخه نمایشی: هر کد ۵ رقمی به جز ۰۰۰۰۰ پذیرفته می‌شود.</T> : null}
+        <Button title="تایید و ورود" loading={busy} disabled={code.length !== len} onPress={() => verify()} />
+        {API.mock ? <T size={11.5} color={colors.muted} style={{ textAlign: 'center' }}>{`نسخه نمایشی: هر کد ${fa(len)} رقمی به جز ${fa('0'.repeat(len))} پذیرفته می‌شود.`}</T> : null}
       </View>
     </SafeAreaView>
   );
@@ -238,6 +239,7 @@ export function LinkPhoneScreen({ navigation, route }: ScreenProps<'LinkPhone'>)
   const [phone, setPhone] = useState(user?.phone ? fa(user.phone) : '');
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [len, setLen] = useState(4); // digits in the code, from the server's reply
   const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -255,7 +257,7 @@ export function LinkPhoneScreen({ navigation, route }: ScreenProps<'LinkPhone'>)
   const send = async () => {
     const p = en(phone).replace(/\D/g, '');
     setBusy(true); setErr(null);
-    try { const r = await api.linkPhoneOtp(p); setSentTo(p); setLeft(r.ttl); setCode(''); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    try { const r = await api.linkPhoneOtp(p); setSentTo(p); setLeft(r.ttl); setLen(r.length); setCode(''); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   const verify = async () => {
     if (!sentTo) return;
@@ -287,11 +289,11 @@ export function LinkPhoneScreen({ navigation, route }: ScreenProps<'LinkPhone'>)
           </>
         ) : (
           <>
-            <T color={colors.text2} style={{ textAlign: 'center' }}>کد ۵ رقمی به {fa(sentTo)} پیامک شد. <T w="bold" color={colors.red} accessibilityRole="link" onPress={() => { setSentTo(null); setErr(null); }}>ویرایش شماره</T></T>
+            <T color={colors.text2} style={{ textAlign: 'center' }}>کد {fa(len)} رقمی به {fa(sentTo)} پیامک شد. <T w="bold" color={colors.red} accessibilityRole="link" onPress={() => { setSentTo(null); setErr(null); }}>ویرایش شماره</T></T>
             <Field label="کد تایید" error={err}>
-              <Input value={code} onChangeText={(v) => { setCode(v); setErr(null); }} ltr keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={5} autoFocus placeholder="•••••" accessibilityLabel="کد تایید" onSubmitEditing={verify} />
+              <Input value={code} onChangeText={(v) => { setCode(v); setErr(null); }} ltr keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={len} autoFocus placeholder={'•'.repeat(len)} accessibilityLabel="کد تایید" onSubmitEditing={verify} />
             </Field>
-            <Button title="تایید" loading={busy} onPress={verify} disabled={en(code).replace(/\D/g, '').length !== 5} />
+            <Button title="تایید" loading={busy} onPress={verify} disabled={en(code).replace(/\D/g, '').length !== len} />
             {left > 0
               ? <T size={12.5} color={colors.text2} style={{ textAlign: 'center' }}>ارسال دوباره تا {fa(Math.floor(left / 60))}:{fa(String(left % 60).padStart(2, '0'))}</T>
               : <Button title="ارسال دوباره کد" variant="ghost" onPress={send} disabled={busy} />}

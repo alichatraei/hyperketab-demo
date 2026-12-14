@@ -78,6 +78,17 @@ class OtpSecurityTest extends ApiTestCase
         $this->assertNotSame($attacker, Customer::latest('id')->first()->wp_user_id);
     }
 
+    public function test_apps_that_size_the_code_screen_get_four_digits_and_older_apps_five(): void
+    {
+        $this->postJson('/api/v1/auth/otp', ['phone' => '09121234567', 'any_length' => true])->assertOk()->assertJsonPath('length', 4);
+        $this->assertMatchesRegularExpression('/^\d{4}$/', $this->sms->sent['09121234567']);
+        $this->postJson('/api/v1/auth/verify', ['phone' => '09121234567', 'code' => $this->sms->sent['09121234567']])->assertOk();
+
+        // Android 1.0.6 and older send no any_length: their code screen has 5 boxes
+        $this->postJson('/api/v1/auth/otp', ['phone' => '09127654321'])->assertOk()->assertJsonPath('length', 5);
+        $this->assertMatchesRegularExpression('/^\d{5}$/', $this->sms->sent['09127654321']);
+    }
+
     public function test_a_code_allows_three_wrong_guesses(): void
     {
         $phone = '09121234567';

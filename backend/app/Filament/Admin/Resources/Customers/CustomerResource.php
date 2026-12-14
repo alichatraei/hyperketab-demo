@@ -6,6 +6,7 @@ use App\Filament\Admin\Concerns\SuperAdminOnly;
 use App\Filament\Admin\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Admin\Resources\Customers\Pages\ViewCustomer;
 use App\Filament\Admin\Resources\Customers\RelationManagers\DevicesRelationManager;
+use App\Filament\Admin\Resources\Customers\RelationManagers\EntitlementsRelationManager;
 use App\Filament\Admin\Resources\Customers\RelationManagers\OrdersRelationManager;
 use App\Filament\Support\Columns;
 use App\Filament\Support\Fa;
@@ -184,6 +185,7 @@ class CustomerResource extends Resource
     {
         return [
             OrdersRelationManager::class,
+            EntitlementsRelationManager::class,
             DevicesRelationManager::class,
         ];
     }

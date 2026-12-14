@@ -19,7 +19,7 @@ export type RootStack = {
   Player: { id: string };
   Search: { q?: string; scope?: 'library' } | undefined;
   Login: { next?: keyof RootStack } | undefined;
-  Otp: { phone: string; next?: keyof RootStack };
+  Otp: { phone: string; next?: keyof RootStack; length?: number };
   Register: undefined;
   Forgot: undefined;
   /** confirm a mobile for an e-mail account (then continue to `next`) */

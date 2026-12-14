@@ -46,7 +46,7 @@ class MeController extends Controller
     }
 
     /**
-     * POST /me/phone/otp {phone} → {ttl} — «confirm your mobile» for accounts signed in by e-mail. Refused (409
+     * POST /me/phone/otp {phone, any_length?} → {ttl, length} — «confirm your mobile» for accounts signed in by e-mail. Refused (409
      * `phone_taken`) when the number is already the verified mobile of another website account.
      */
     public function phoneOtp(Request $request, UserDirectory $users, OtpService $otp): JsonResponse
@@ -54,7 +54,9 @@ class MeController extends Controller
         $phone = $this->phone($request);
         $this->ensureNotTaken($users, $phone, $request->user());
 
-        return response()->json(['ttl' => $otp->issue($phone)]);
+        $length = OtpService::lengthFor($request);
+
+        return response()->json(['ttl' => $otp->issue($phone, $length), 'length' => $length]);
     }
 
     /** POST /me/phone/verify {phone, code} → the customer, now with phoneVerified — and the website account knows the number. */

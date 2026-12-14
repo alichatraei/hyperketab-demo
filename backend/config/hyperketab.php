@@ -66,7 +66,8 @@ return [
     'otp' => [
         'ttl' => 120,               // seconds
         'max_attempts' => 3,        // wrong guesses per code
-        'length' => 5,              // the app's code screen has 5 boxes
+        'length' => 4,              // digits, for apps that size their code screen from the reply (any_length)
+        'legacy_length' => 5,       // Android 1.0.6 and older: their code screen has 5 fixed boxes
         'resend_after' => 60,       // seconds before a new code may be requested
         'max_codes_per_day' => 8,   // codes per phone in 24 hours
         'lock_failures' => 15,      // wrong guesses per phone in 24 hours that lock it…

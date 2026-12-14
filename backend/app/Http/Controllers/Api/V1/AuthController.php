@@ -31,12 +31,13 @@ class AuthController extends Controller
         private readonly OtpService $otp,
     ) {}
 
-    /** POST /auth/otp {phone} → {ttl} */
+    /** POST /auth/otp {phone, any_length?} → {ttl, length} */
     public function otp(Request $request): JsonResponse
     {
         $phone = $this->phone($request);
+        $length = OtpService::lengthFor($request);
 
-        return response()->json(['ttl' => $this->otp->issue($phone)]);
+        return response()->json(['ttl' => $this->otp->issue($phone, $length), 'length' => $length]);
     }
 
     /**

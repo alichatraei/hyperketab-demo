@@ -199,6 +199,9 @@ export function couponDiscount(c: Coupon, lines: CouponLine[]): { off: number; e
   return { off: Math.min(off, c.max ?? Infinity, base) };
 }
 
+/** A code request's reply; a server from before 4-digit codes sends no length (its codes have 5). */
+const otpReply = (r: { ttl: number; length?: number }) => ({ ttl: r.ttl, length: r.length && r.length >= 4 && r.length <= 6 ? r.length : 5 });
+
 export const api = {
   /** GET /shipping/rules — printing/packaging tiers, shipping methods and free-shipping offers set in the admin panel */
   async shippingRules(): Promise<ShippingRules> {
@@ -206,33 +209,33 @@ export const api = {
     return DEFAULT_RULES;
   },
 
-  /** POST /auth/otp → SMS a 5-digit code */
-  async sendOtp(phone: string): Promise<{ ttl: number }> {
+  /** POST /auth/otp → SMS a code; `length` = its digits (any_length: this app sizes the code screen from the reply) */
+  async sendOtp(phone: string): Promise<{ ttl: number; length: number }> {
     if (!isPhone(phone)) throw new ApiError('شماره موبایل معتبر نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹');
-    if (!API.mock) return http('POST', '/auth/otp', { phone });
+    if (!API.mock) return otpReply(await http('POST', '/auth/otp', { phone, any_length: true }));
     await wait();
-    return { ttl: 105 };
+    return { ttl: 105, length: 4 };
   },
 
   /** POST /auth/verify → JWT */
   async verifyOtp(phone: string, code: string): Promise<Session> {
-    if (!/^\d{5}$/.test(code)) throw new ApiError('کد تایید ۵ رقمی است.');
+    if (!/^\d{4,6}$/.test(code)) throw new ApiError('کد تایید را کامل وارد کنید.');
     if (!API.mock) return http('POST', '/auth/verify', { phone, code, device_id: await getDeviceId(), device_name: deviceName(), platform: platformName() });
     await wait(700);
-    if (code === '00000') throw new ApiError('کد واردشده اشتباه است.');
+    if (/^0+$/.test(code)) throw new ApiError('کد واردشده اشتباه است.');
     return { token: 'mock.' + rid(), user: { id: 'HK-48213', name: 'کیان رضایی', phone }, isNew: false };
   },
 
   /** POST /me/phone/otp — «confirm your mobile» (signed in by e-mail): SMS a code to the number */
-  async linkPhoneOtp(phone: string): Promise<{ ttl: number }> {
+  async linkPhoneOtp(phone: string): Promise<{ ttl: number; length: number }> {
     if (!isPhone(phone)) throw new ApiError('شماره موبایل معتبر نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹');
-    if (!API.mock) return http('POST', '/me/phone/otp', { phone });
+    if (!API.mock) return otpReply(await http('POST', '/me/phone/otp', { phone, any_length: true }));
     await wait();
-    return { ttl: 105 };
+    return { ttl: 105, length: 4 };
   },
   /** POST /me/phone/verify — saves the number as the website account's verified mobile */
   async linkPhoneVerify(phone: string, code: string): Promise<ApiUser> {
-    if (!/^\d{5}$/.test(code)) throw new ApiError('کد تایید ۵ رقمی است.');
+    if (!/^\d{4,6}$/.test(code)) throw new ApiError('کد تایید را کامل وارد کنید.');
     if (!API.mock) return unwrap(await http<any>('POST', '/me/phone/verify', { phone, code }));
     await wait(600);
     return { id: 'HK-48213', name: '', phone, phoneVerified: true };
